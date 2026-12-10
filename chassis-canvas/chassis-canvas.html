@@ -1,0 +1,1226 @@
+<title>Chassis Canvas</title>
+<meta name="color-scheme" content="dark light">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* this gets exported as style.css and can be used for the default theming */
+/* these are the necessary styles for React/Svelte Flow, they get used by base.css and style.css */
+.react-flow {
+  direction: ltr;
+
+  --xy-edge-stroke-default: #b1b1b7;
+  --xy-edge-stroke-width-default: 1;
+  --xy-edge-stroke-selected-default: #555;
+
+  --xy-connectionline-stroke-default: #b1b1b7;
+  --xy-connectionline-stroke-width-default: 1;
+
+  --xy-attribution-background-color-default: rgba(255, 255, 255, 0.5);
+
+  --xy-minimap-background-color-default: #fff;
+  --xy-minimap-mask-background-color-default: rgba(240, 240, 240, 0.6);
+  --xy-minimap-mask-stroke-color-default: transparent;
+  --xy-minimap-mask-stroke-width-default: 1;
+  --xy-minimap-node-background-color-default: #e2e2e2;
+  --xy-minimap-node-stroke-color-default: transparent;
+  --xy-minimap-node-stroke-width-default: 2;
+
+  --xy-background-color-default: transparent;
+  --xy-background-pattern-dots-color-default: #91919a;
+  --xy-background-pattern-lines-color-default: #eee;
+  --xy-background-pattern-cross-color-default: #e2e2e2;
+  background-color: var(--xy-background-color, var(--xy-background-color-default));
+  --xy-node-color-default: inherit;
+  --xy-node-border-default: 1px solid #1a192b;
+  --xy-node-background-color-default: #fff;
+  --xy-node-group-background-color-default: rgba(240, 240, 240, 0.25);
+  --xy-node-boxshadow-hover-default: 0 1px 4px 1px rgba(0, 0, 0, 0.08);
+  --xy-node-boxshadow-selected-default: 0 0 0 0.5px #1a192b;
+  --xy-node-border-radius-default: 3px;
+
+  --xy-handle-background-color-default: #1a192b;
+  --xy-handle-border-color-default: #fff;
+
+  --xy-selection-background-color-default: rgba(0, 89, 220, 0.08);
+  --xy-selection-border-default: 1px dotted rgba(0, 89, 220, 0.8);
+
+  --xy-controls-button-background-color-default: #fefefe;
+  --xy-controls-button-background-color-hover-default: #f4f4f4;
+  --xy-controls-button-color-default: inherit;
+  --xy-controls-button-color-hover-default: inherit;
+  --xy-controls-button-border-color-default: #eee;
+  --xy-controls-box-shadow-default: 0 0 2px 1px rgba(0, 0, 0, 0.08);
+
+  --xy-edge-label-background-color-default: #ffffff;
+  --xy-edge-label-color-default: inherit;
+  --xy-resize-background-color-default: #3367d9;
+}
+.react-flow.dark {
+  --xy-edge-stroke-default: #3e3e3e;
+  --xy-edge-stroke-width-default: 1;
+  --xy-edge-stroke-selected-default: #727272;
+
+  --xy-connectionline-stroke-default: #b1b1b7;
+  --xy-connectionline-stroke-width-default: 1;
+
+  --xy-attribution-background-color-default: rgba(150, 150, 150, 0.25);
+
+  --xy-minimap-background-color-default: #141414;
+  --xy-minimap-mask-background-color-default: rgba(60, 60, 60, 0.6);
+  --xy-minimap-mask-stroke-color-default: transparent;
+  --xy-minimap-mask-stroke-width-default: 1;
+  --xy-minimap-node-background-color-default: #2b2b2b;
+  --xy-minimap-node-stroke-color-default: transparent;
+  --xy-minimap-node-stroke-width-default: 2;
+
+  --xy-background-color-default: #141414;
+  --xy-background-pattern-dots-color-default: #555;
+  --xy-background-pattern-lines-color-default: #333;
+  --xy-background-pattern-cross-color-default: #333;
+  --xy-node-color-default: #f8f8f8;
+  --xy-node-border-default: 1px solid #3c3c3c;
+  --xy-node-background-color-default: #1e1e1e;
+  --xy-node-group-background-color-default: rgba(240, 240, 240, 0.25);
+  --xy-node-boxshadow-hover-default: 0 1px 4px 1px rgba(255, 255, 255, 0.08);
+  --xy-node-boxshadow-selected-default: 0 0 0 0.5px #999;
+
+  --xy-handle-background-color-default: #bebebe;
+  --xy-handle-border-color-default: #1e1e1e;
+
+  --xy-selection-background-color-default: rgba(200, 200, 220, 0.08);
+  --xy-selection-border-default: 1px dotted rgba(200, 200, 220, 0.8);
+
+  --xy-controls-button-background-color-default: #2b2b2b;
+  --xy-controls-button-background-color-hover-default: #3e3e3e;
+  --xy-controls-button-color-default: #f8f8f8;
+  --xy-controls-button-color-hover-default: #fff;
+  --xy-controls-button-border-color-default: #5b5b5b;
+  --xy-controls-box-shadow-default: 0 0 2px 1px rgba(0, 0, 0, 0.08);
+
+  --xy-edge-label-background-color-default: #141414;
+  --xy-edge-label-color-default: #f8f8f8;
+}
+.react-flow__background {
+  background-color: var(--xy-background-color-props, var(--xy-background-color, var(--xy-background-color-default)));
+  pointer-events: none;
+  z-index: -1;
+}
+.react-flow__container {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  top: 0;
+  left: 0;
+}
+.react-flow__pane {
+  z-index: 1;
+  touch-action: none;
+}
+.react-flow__pane.draggable {
+    cursor: grab;
+  }
+.react-flow__pane.dragging {
+    cursor: grabbing;
+  }
+.react-flow__pane.selection {
+    cursor: pointer;
+  }
+.react-flow__viewport {
+  transform-origin: 0 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.react-flow__renderer {
+  z-index: 4;
+}
+.react-flow__selection {
+  z-index: 6;
+}
+.react-flow__nodesselection-rect:focus,
+.react-flow__nodesselection-rect:focus-visible {
+  outline: none;
+}
+.react-flow__edge-path {
+  stroke: var(--xy-edge-stroke, var(--xy-edge-stroke-default));
+  stroke-width: var(--xy-edge-stroke-width, var(--xy-edge-stroke-width-default));
+  fill: none;
+}
+.react-flow__connection-path {
+  stroke: var(--xy-connectionline-stroke, var(--xy-connectionline-stroke-default));
+  stroke-width: var(--xy-connectionline-stroke-width, var(--xy-connectionline-stroke-width-default));
+  fill: none;
+}
+.react-flow .react-flow__edges {
+  position: absolute;
+}
+.react-flow .react-flow__edges svg {
+    overflow: visible;
+    position: absolute;
+    pointer-events: none;
+  }
+.react-flow__edge {
+  pointer-events: visibleStroke;
+}
+.react-flow__edge.selectable {
+    cursor: pointer;
+  }
+.react-flow__edge.animated path {
+    stroke-dasharray: 5;
+    animation: dashdraw 0.5s linear infinite;
+  }
+.react-flow__edge.animated path.react-flow__edge-interaction {
+    stroke-dasharray: none;
+    animation: none;
+  }
+.react-flow__edge.inactive {
+    pointer-events: none;
+  }
+.react-flow__edge.selected,
+  .react-flow__edge:focus,
+  .react-flow__edge:focus-visible {
+    outline: none;
+  }
+.react-flow__edge.selected .react-flow__edge-path,
+  .react-flow__edge.selectable:focus .react-flow__edge-path,
+  .react-flow__edge.selectable:focus-visible .react-flow__edge-path {
+    stroke: var(--xy-edge-stroke-selected, var(--xy-edge-stroke-selected-default));
+  }
+.react-flow__edge-textwrapper {
+    pointer-events: all;
+  }
+.react-flow__edge .react-flow__edge-text {
+    pointer-events: none;
+    -webkit-user-select: none;
+       -moz-user-select: none;
+            user-select: none;
+  }
+/* Arrowhead marker styles - use CSS custom properties as default */
+.react-flow__arrowhead polyline {
+  stroke: var(--xy-edge-stroke, var(--xy-edge-stroke-default));
+}
+.react-flow__arrowhead polyline.arrowclosed {
+  fill: var(--xy-edge-stroke, var(--xy-edge-stroke-default));
+}
+.react-flow__connection {
+  pointer-events: none;
+}
+.react-flow__connection .animated {
+    stroke-dasharray: 5;
+    animation: dashdraw 0.5s linear infinite;
+  }
+svg.react-flow__connectionline {
+  z-index: 1001;
+  overflow: visible;
+  position: absolute;
+}
+.react-flow__nodes {
+  pointer-events: none;
+  transform-origin: 0 0;
+}
+.react-flow__node {
+  position: absolute;
+  -webkit-user-select: none;
+     -moz-user-select: none;
+          user-select: none;
+  pointer-events: all;
+  transform-origin: 0 0;
+  box-sizing: border-box;
+  cursor: default;
+}
+.react-flow__node.selectable {
+    cursor: pointer;
+  }
+.react-flow__node.draggable {
+    cursor: grab;
+    pointer-events: all;
+  }
+.react-flow__node.draggable.dragging {
+      cursor: grabbing;
+    }
+.react-flow__nodesselection {
+  z-index: 3;
+  transform-origin: left top;
+  pointer-events: none;
+}
+.react-flow__nodesselection-rect {
+    position: absolute;
+    pointer-events: all;
+    cursor: grab;
+  }
+.react-flow__handle {
+  position: absolute;
+  pointer-events: none;
+  min-width: 5px;
+  min-height: 5px;
+  width: 6px;
+  height: 6px;
+  background-color: var(--xy-handle-background-color, var(--xy-handle-background-color-default));
+  border: 1px solid var(--xy-handle-border-color, var(--xy-handle-border-color-default));
+  border-radius: 100%;
+}
+.react-flow__handle.connectingfrom {
+    pointer-events: all;
+  }
+.react-flow__handle.connectionindicator {
+    pointer-events: all;
+    cursor: crosshair;
+  }
+.react-flow__handle-bottom {
+    top: auto;
+    left: 50%;
+    bottom: 0;
+    transform: translate(-50%, 50%);
+  }
+.react-flow__handle-top {
+    top: 0;
+    left: 50%;
+    transform: translate(-50%, -50%);
+  }
+.react-flow__handle-left {
+    top: 50%;
+    left: 0;
+    transform: translate(-50%, -50%);
+  }
+.react-flow__handle-right {
+    top: 50%;
+    right: 0;
+    transform: translate(50%, -50%);
+  }
+.react-flow__edgeupdater {
+  cursor: move;
+  pointer-events: all;
+}
+.react-flow__pane.selection .react-flow__panel {
+  pointer-events: none;
+}
+.react-flow__panel {
+  position: absolute;
+  z-index: 5;
+  margin: 15px;
+}
+.react-flow__panel.top {
+    top: 0;
+  }
+.react-flow__panel.bottom {
+    bottom: 0;
+  }
+.react-flow__panel.top.center, .react-flow__panel.bottom.center {
+      left: 50%;
+      transform: translateX(-15px) translateX(-50%);
+    }
+.react-flow__panel.left {
+    left: 0;
+  }
+.react-flow__panel.right {
+    right: 0;
+  }
+.react-flow__panel.left.center, .react-flow__panel.right.center {
+      top: 50%;
+      transform: translateY(-15px) translateY(-50%);
+    }
+.react-flow__attribution {
+  font-size: 10px;
+  background: var(--xy-attribution-background-color, var(--xy-attribution-background-color-default));
+  padding: 2px 3px;
+  margin: 0;
+}
+.react-flow__attribution a {
+    text-decoration: none;
+    color: #999;
+  }
+@keyframes dashdraw {
+  from {
+    stroke-dashoffset: 10;
+  }
+}
+.react-flow__edgelabel-renderer {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  -webkit-user-select: none;
+     -moz-user-select: none;
+          user-select: none;
+  left: 0;
+  top: 0;
+}
+.react-flow__viewport-portal {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  left: 0;
+  top: 0;
+  -webkit-user-select: none;
+     -moz-user-select: none;
+          user-select: none;
+}
+.react-flow__minimap {
+  background: var(
+    --xy-minimap-background-color-props,
+    var(--xy-minimap-background-color, var(--xy-minimap-background-color-default))
+  );
+}
+.react-flow__minimap-svg {
+    display: block;
+  }
+.react-flow__minimap-mask {
+    fill: var(
+      --xy-minimap-mask-background-color-props,
+      var(--xy-minimap-mask-background-color, var(--xy-minimap-mask-background-color-default))
+    );
+    stroke: var(
+      --xy-minimap-mask-stroke-color-props,
+      var(--xy-minimap-mask-stroke-color, var(--xy-minimap-mask-stroke-color-default))
+    );
+    stroke-width: var(
+      --xy-minimap-mask-stroke-width-props,
+      var(--xy-minimap-mask-stroke-width, var(--xy-minimap-mask-stroke-width-default))
+    );
+  }
+.react-flow__minimap-node {
+    fill: var(
+      --xy-minimap-node-background-color-props,
+      var(--xy-minimap-node-background-color, var(--xy-minimap-node-background-color-default))
+    );
+    stroke: var(
+      --xy-minimap-node-stroke-color-props,
+      var(--xy-minimap-node-stroke-color, var(--xy-minimap-node-stroke-color-default))
+    );
+    stroke-width: var(
+      --xy-minimap-node-stroke-width-props,
+      var(--xy-minimap-node-stroke-width, var(--xy-minimap-node-stroke-width-default))
+    );
+  }
+.react-flow__background-pattern.dots {
+    fill: var(
+      --xy-background-pattern-color-props,
+      var(--xy-background-pattern-color, var(--xy-background-pattern-dots-color-default))
+    );
+  }
+.react-flow__background-pattern.lines {
+    stroke: var(
+      --xy-background-pattern-color-props,
+      var(--xy-background-pattern-color, var(--xy-background-pattern-lines-color-default))
+    );
+  }
+.react-flow__background-pattern.cross {
+    stroke: var(
+      --xy-background-pattern-color-props,
+      var(--xy-background-pattern-color, var(--xy-background-pattern-cross-color-default))
+    );
+  }
+.react-flow__controls {
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--xy-controls-box-shadow, var(--xy-controls-box-shadow-default));
+}
+.react-flow__controls.horizontal {
+    flex-direction: row;
+  }
+.react-flow__controls-button {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 26px;
+    width: 26px;
+    padding: 4px;
+    border: none;
+    background: var(--xy-controls-button-background-color, var(--xy-controls-button-background-color-default));
+    border-bottom: 1px solid
+      var(
+        --xy-controls-button-border-color-props,
+        var(--xy-controls-button-border-color, var(--xy-controls-button-border-color-default))
+      );
+    color: var(
+      --xy-controls-button-color-props,
+      var(--xy-controls-button-color, var(--xy-controls-button-color-default))
+    );
+    cursor: pointer;
+    -webkit-user-select: none;
+       -moz-user-select: none;
+            user-select: none;
+  }
+.react-flow__controls-button svg {
+      width: 100%;
+      max-width: 12px;
+      max-height: 12px;
+      fill: currentColor;
+    }
+.react-flow__edge.updating .react-flow__edge-path {
+      stroke: #777;
+    }
+.react-flow__edge-text {
+    font-size: 10px;
+  }
+.react-flow__node.selectable:focus,
+  .react-flow__node.selectable:focus-visible {
+    outline: none;
+  }
+.react-flow__node-input,
+.react-flow__node-default,
+.react-flow__node-output,
+.react-flow__node-group {
+  padding: 10px;
+  border-radius: var(--xy-node-border-radius, var(--xy-node-border-radius-default));
+  width: 150px;
+  font-size: 12px;
+  color: var(--xy-node-color, var(--xy-node-color-default));
+  text-align: center;
+  border: var(--xy-node-border, var(--xy-node-border-default));
+  background-color: var(--xy-node-background-color, var(--xy-node-background-color-default));
+}
+.react-flow__node-input.selectable:hover, .react-flow__node-default.selectable:hover, .react-flow__node-output.selectable:hover, .react-flow__node-group.selectable:hover {
+      box-shadow: var(--xy-node-boxshadow-hover, var(--xy-node-boxshadow-hover-default));
+    }
+.react-flow__node-input.selectable.selected,
+    .react-flow__node-input.selectable:focus,
+    .react-flow__node-input.selectable:focus-visible,
+    .react-flow__node-default.selectable.selected,
+    .react-flow__node-default.selectable:focus,
+    .react-flow__node-default.selectable:focus-visible,
+    .react-flow__node-output.selectable.selected,
+    .react-flow__node-output.selectable:focus,
+    .react-flow__node-output.selectable:focus-visible,
+    .react-flow__node-group.selectable.selected,
+    .react-flow__node-group.selectable:focus,
+    .react-flow__node-group.selectable:focus-visible {
+      box-shadow: var(--xy-node-boxshadow-selected, var(--xy-node-boxshadow-selected-default));
+    }
+.react-flow__node-group {
+  background-color: var(--xy-node-group-background-color, var(--xy-node-group-background-color-default));
+}
+.react-flow__nodesselection-rect,
+.react-flow__selection {
+  background: var(--xy-selection-background-color, var(--xy-selection-background-color-default));
+  border: var(--xy-selection-border, var(--xy-selection-border-default));
+}
+.react-flow__nodesselection-rect:focus,
+  .react-flow__nodesselection-rect:focus-visible,
+  .react-flow__selection:focus,
+  .react-flow__selection:focus-visible {
+    outline: none;
+  }
+.react-flow__controls-button:hover {
+      background: var(
+        --xy-controls-button-background-color-hover-props,
+        var(--xy-controls-button-background-color-hover, var(--xy-controls-button-background-color-hover-default))
+      );
+      color: var(
+        --xy-controls-button-color-hover-props,
+        var(--xy-controls-button-color-hover, var(--xy-controls-button-color-hover-default))
+      );
+    }
+.react-flow__controls-button:disabled {
+      pointer-events: none;
+    }
+.react-flow__controls-button:disabled svg {
+        fill-opacity: 0.4;
+      }
+.react-flow__controls-button:last-child {
+    border-bottom: none;
+  }
+.react-flow__controls.horizontal .react-flow__controls-button {
+    border-bottom: none;
+    border-right: 1px solid
+      var(
+        --xy-controls-button-border-color-props,
+        var(--xy-controls-button-border-color, var(--xy-controls-button-border-color-default))
+      );
+  }
+.react-flow__controls.horizontal .react-flow__controls-button:last-child {
+    border-right: none;
+  }
+.react-flow__resize-control {
+  position: absolute;
+}
+.react-flow__resize-control.left,
+.react-flow__resize-control.right {
+  cursor: ew-resize;
+}
+.react-flow__resize-control.top,
+.react-flow__resize-control.bottom {
+  cursor: ns-resize;
+}
+.react-flow__resize-control.top.left,
+.react-flow__resize-control.bottom.right {
+  cursor: nwse-resize;
+}
+.react-flow__resize-control.bottom.left,
+.react-flow__resize-control.top.right {
+  cursor: nesw-resize;
+}
+/* handle styles */
+.react-flow__resize-control.handle {
+  width: 5px;
+  height: 5px;
+  border: 1px solid #fff;
+  border-radius: 1px;
+  background-color: var(--xy-resize-background-color, var(--xy-resize-background-color-default));
+  translate: -50% -50%;
+}
+.react-flow__resize-control.handle.left {
+  left: 0;
+  top: 50%;
+}
+.react-flow__resize-control.handle.right {
+  left: 100%;
+  top: 50%;
+}
+.react-flow__resize-control.handle.top {
+  left: 50%;
+  top: 0;
+}
+.react-flow__resize-control.handle.bottom {
+  left: 50%;
+  top: 100%;
+}
+.react-flow__resize-control.handle.top.left {
+  left: 0;
+}
+.react-flow__resize-control.handle.bottom.left {
+  left: 0;
+}
+.react-flow__resize-control.handle.top.right {
+  left: 100%;
+}
+.react-flow__resize-control.handle.bottom.right {
+  left: 100%;
+}
+/* line styles */
+.react-flow__resize-control.line {
+  border-color: var(--xy-resize-background-color, var(--xy-resize-background-color-default));
+  border-width: 0;
+  border-style: solid;
+}
+.react-flow__resize-control.line.left,
+.react-flow__resize-control.line.right {
+  width: 1px;
+  transform: translate(-50%, 0);
+  top: 0;
+  height: 100%;
+}
+.react-flow__resize-control.line.left {
+  left: 0;
+  border-left-width: 1px;
+}
+.react-flow__resize-control.line.right {
+  left: 100%;
+  border-right-width: 1px;
+}
+.react-flow__resize-control.line.top,
+.react-flow__resize-control.line.bottom {
+  height: 1px;
+  transform: translate(0, -50%);
+  left: 0;
+  width: 100%;
+}
+.react-flow__resize-control.line.top {
+  top: 0;
+  border-top-width: 1px;
+}
+.react-flow__resize-control.line.bottom {
+  border-bottom-width: 1px;
+  top: 100%;
+}
+.react-flow__edge-textbg {
+  fill: var(--xy-edge-label-background-color, var(--xy-edge-label-background-color-default));
+}
+.react-flow__edge-text {
+  fill: var(--xy-edge-label-color, var(--xy-edge-label-color-default));
+}
+
+/* Copied visual CSS from the approved 2026-11-17 source pack. */
+
+/* ============================================================
+   CHASSIS DESIGN TOKENS (mirrored in tokens.json -> themes.dark / themes.light)
+   Both themes override the SAME variable names. Every ratio below is computed by
+   tools/contrast.py (WCAG 2.x relative luminance) against the real composited
+   background: card = glass panel over the page. Run: python3 tools/contrast.py
+
+   DARK  page #05080E | card #0D1521 | raise #132033 | drawer #0C1522
+   --text   #E7EEF6  17.14 page | 15.67 card | 14.01 raise | 15.67 drawer
+   --text-2 #A3B4C7   9.46 page |  8.65 card |  7.73 raise |  8.65 drawer
+   --text-3 #7D92A9   6.26 page |  5.72 card |  5.11 raise |  5.72 drawer
+   --cyan   #43E3FF  13.05 page | 11.93 card | 10.66 raise | 11.93 drawer
+   --amber  #FFB547  11.41 page | 10.43 card |  9.32 raise | 10.43 drawer
+   --red    #FF6B70   7.24 page |  6.62 card |  5.92 raise |  6.62 drawer
+   --green  #4BE3A0  12.21 page | 11.16 card |  9.98 raise | 11.16 drawer
+   --slate  #93A4BC   7.90 page |  7.22 card |  6.46 raise |  7.22 drawer
+   pills (text on 14% own tint over card): cyan 8.75 | amber 8.00 | red 5.52 | green 8.32 | slate 5.77
+   button #05080E on cyan 13.05 | restricted amber on stripe 9.41
+   LOWEST DARK: 5.11 (text-3 on raise). Bars/focus rings need 3:1; all pass.
+
+   LIGHT  page #EAEFF5 | card #FAFCFD | raise #E2E8F0 | drawer #F6F8FB
+   --text   #0A1A2F  15.11 page | 16.98 card | 14.18 raise | 16.43 drawer
+   --text-2 #33455D   8.45 page |  9.49 card |  7.92 raise |  9.18 drawer
+   --text-3 #4F6077   5.55 page |  6.24 card |  5.21 raise |  6.03 drawer
+   --cyan   #086C93   5.08 page |  5.71 card |  4.76 raise |  5.52 drawer
+   --amber  #8A5200   5.52 page |  6.21 card |  5.18 raise |  6.00 drawer
+   --red    #BB2532   5.31 page |  5.96 card |  4.98 raise |  5.77 drawer
+   --green  #0A7044   5.32 page |  5.98 card |  4.99 raise |  5.78 drawer
+   --slate  #55667F   5.05 page |  5.68 card |  4.74 raise |  5.49 drawer
+   pills (text on 11% own tint over card): cyan 4.87 | amber 5.29 | red 4.98 | green 5.11 | slate 4.92
+   button #FFFFFF on cyan 5.87 | restricted amber on stripe 5.52
+   LOWEST LIGHT: 4.74 (slate on raise). Bars/focus rings need 3:1; all pass.
+
+   Hairlines and glows are decorative only, never the sole carrier of meaning.
+   ============================================================ */
+:root{
+  --font-display:"Chakra Petch",ui-sans-serif,sans-serif;
+  --font-body:"IBM Plex Sans",ui-sans-serif,system-ui,sans-serif;
+  --font-mono:"JetBrains Mono",ui-monospace,monospace;
+  --fs-micro:11px; --fs-sm:13px; --fs-body:15px; --fs-lg:18px; --fs-xl:24px; --fs-num:44px;
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px; --sp-6:32px; --sp-7:48px;
+  --r-sm:6px; --r-md:10px; --r-lg:14px; --r-pill:999px;
+  --ease:cubic-bezier(.2,.8,.2,1); --dur-fast:140ms; --dur:260ms; --dur-slow:520ms;
+}
+:root,:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg-0:#05080E; --bg-1:#0A111B; --panel:#0E1724; --raise:#132033; --drawer:#0C1522;
+  --glass:rgba(14,23,36,.86); --ask-bg:rgba(10,17,27,.92);
+  --header-bg:linear-gradient(180deg,rgba(5,8,14,.96),rgba(5,8,14,.82));
+  --line:rgba(120,180,220,.14); --line-strong:rgba(120,180,220,.28);
+  --text:#E7EEF6; --text-2:#A3B4C7; --text-3:#7D92A9;
+  --cyan:#43E3FF; --amber:#FFB547; --red:#FF6B70; --green:#4BE3A0; --slate:#93A4BC;
+  --on-accent:#05080E; --bar-hi:#8AF0FF; --tint:14%; --stripe:6%; --glow-a:35%;
+  --glow-cyan:0 0 0 1px rgba(67,227,255,.35),0 0 24px rgba(67,227,255,.18);
+  --glow-red:0 0 0 1px rgba(255,107,112,.45),0 0 22px rgba(255,107,112,.2);
+  --elev-1:0 1px 0 rgba(255,255,255,.04) inset,0 8px 24px rgba(0,0,0,.35);
+  --elev-2:0 1px 0 rgba(255,255,255,.05) inset,0 18px 48px rgba(0,0,0,.55);
+  --scan:rgba(255,255,255,.018); --sheen:rgba(67,227,255,.06);
+  --bg-glow-a:rgba(67,227,255,.10); --bg-glow-b:rgba(255,181,71,.05);
+  --scrim:rgba(2,4,8,.55); --lane-bg:rgba(10,17,27,.4); --mask-a:#132033; --mask-b:#1B2A40;
+  --glare:rgba(67,227,255,.16); --tick-a:.55; --shimmer:rgba(255,255,255,.18);
+}
+:root[data-theme="light"]{
+  color-scheme:light;
+  --bg-0:#EAEFF5; --bg-1:#F3F6F9; --panel:#FBFCFD; --raise:#E2E8F0; --drawer:#F6F8FB;
+  --glass:rgba(253,254,255,.84); --ask-bg:rgba(251,252,254,.94);
+  --header-bg:linear-gradient(180deg,rgba(243,246,249,.96),rgba(243,246,249,.84));
+  --line:rgba(30,70,120,.07); --line-strong:rgba(30,70,120,.17);
+  --text:#0A1A2F; --text-2:#33455D; --text-3:#4F6077;
+  --cyan:#086C93; --amber:#8A5200; --red:#BB2532; --green:#0A7044; --slate:#55667F;
+  --on-accent:#FFFFFF; --bar-hi:#1E9BC8; --tint:11%; --stripe:8%; --glow-a:0%;
+  --glow-cyan:0 0 0 1px rgba(8,108,147,.38),0 10px 30px rgba(8,108,147,.16);
+  --glow-red:0 0 0 1px rgba(187,37,50,.42),0 10px 28px rgba(187,37,50,.14);
+  --elev-1:0 1px 0 rgba(255,255,255,.95) inset,0 1px 2px rgba(20,40,70,.06),0 8px 24px rgba(20,40,70,.07);
+  --elev-2:0 1px 0 #fff inset,0 2px 6px rgba(20,40,70,.08),0 24px 48px rgba(20,40,70,.14);
+  --scan:rgba(20,40,70,.012); --sheen:rgba(255,255,255,.75);
+  --bg-glow-a:rgba(8,108,147,.10); --bg-glow-b:rgba(138,82,0,.05);
+  --scrim:rgba(20,35,60,.22); --lane-bg:rgba(255,255,255,.5); --mask-a:#E2E8F0; --mask-b:#C9D3E0;
+  --glare:rgba(8,108,147,.10); --tick-a:.7; --shimmer:rgba(255,255,255,.75);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg-0);color:var(--text);font:400 var(--fs-body)/1.5 var(--font-body);-webkit-font-smoothing:antialiased;
+  background-image:
+    radial-gradient(1200px 600px at 75% -10%,var(--bg-glow-a),transparent 60%),
+    radial-gradient(900px 500px at -10% 110%,var(--bg-glow-b),transparent 60%),
+    linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
+  background-size:auto,auto,48px 48px,48px 48px;background-attachment:fixed}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:100;
+  background:repeating-linear-gradient(0deg,var(--scan) 0 1px,transparent 1px 3px)}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:3px;border-radius:6px}
+.skip{position:absolute;left:-999px;top:8px;background:var(--cyan);color:var(--on-accent);padding:8px 12px;border-radius:6px;z-index:200}
+.skip:focus{left:8px}
+.mono{font-family:var(--font-mono);font-size:var(--fs-micro);letter-spacing:.08em;text-transform:uppercase;color:var(--text-3)}
+.num{font-family:var(--font-display);font-weight:600;font-variant-numeric:tabular-nums}
+.c-cy{color:var(--cyan)}
+
+/* header */
+header.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:var(--sp-5);padding:14px 28px;
+  background:var(--header-bg);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);view-transition-name:topbar}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none}
+.brand svg{color:var(--cyan)} .brand svg rect{fill:var(--amber)}
+.brand b{font:700 22px/1 var(--font-display);letter-spacing:.06em}
+.brand small{display:block}
+nav.tabs{display:flex;gap:4px;margin-left:var(--sp-4)}
+nav.tabs a{font:500 var(--fs-sm) var(--font-body);color:var(--text-2);text-decoration:none;padding:8px 14px;border-radius:var(--r-pill);border:1px solid transparent}
+nav.tabs a[aria-current="page"]{color:var(--text);border-color:var(--line-strong);background:color-mix(in srgb,var(--cyan) 8%,transparent)}
+nav.tabs a:hover{color:var(--text)}
+.live{margin-left:auto;display:flex;align-items:center;gap:10px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green);position:relative}
+.dot::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--green);animation:ping 2s ease-out infinite}
+@keyframes ping{0%{transform:scale(1);opacity:.6}80%,100%{transform:scale(2.6);opacity:0}}
+.theme-btn{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px 0 10px;border-radius:var(--r-pill);border:1px solid var(--line-strong);background:var(--glass);color:var(--text);font:500 12px var(--font-mono);letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
+.theme-btn:hover{border-color:var(--cyan)}
+.theme-btn svg{color:var(--cyan)}
+.theme-btn .sun{display:none} [data-theme="light"] .theme-btn .sun{display:block} [data-theme="light"] .theme-btn .moon{display:none}
+
+main{max-width:1360px;margin:0 auto;padding:22px 28px 150px;view-transition-name:page}
+.crumbs{display:flex;gap:8px;align-items:center;margin-bottom:var(--sp-4);flex-wrap:wrap}
+.crumbs a{color:var(--text-2);text-decoration:none;font-size:var(--fs-sm)}
+.crumbs a:hover{color:var(--cyan)}
+.crumbs span[aria-current]{color:var(--text);font-size:var(--fs-sm)}
+.back{display:inline-flex;align-items:center;gap:6px;background:none;border:1px solid var(--line-strong);color:var(--text);border-radius:var(--r-pill);padding:5px 12px;font:500 var(--fs-sm) var(--font-body);cursor:pointer;text-decoration:none}
+.back:hover{border-color:var(--cyan)}
+h1{font:600 30px/1.15 var(--font-display);letter-spacing:.02em;margin:0 0 6px}
+h2{font:600 var(--fs-lg)/1.2 var(--font-display);letter-spacing:.03em;margin:0}
+.lede{color:var(--text-2);margin:0 0 var(--sp-5)}
+
+.panel{background:var(--glass);border:1px solid var(--line-strong);border-radius:var(--r-lg);box-shadow:var(--elev-1);position:relative}
+[data-theme="dark"] .panel{border-color:var(--line)}
+.panel::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(135deg,var(--sheen),transparent 35%)}
+.ticks::after{content:"";position:absolute;inset:-1px;pointer-events:none;border-radius:inherit;opacity:var(--tick-a);
+  background:
+   linear-gradient(var(--cyan),var(--cyan)) top left/14px 1px no-repeat,linear-gradient(var(--cyan),var(--cyan)) top left/1px 14px no-repeat,
+   linear-gradient(var(--cyan),var(--cyan)) bottom right/14px 1px no-repeat,linear-gradient(var(--cyan),var(--cyan)) bottom right/1px 14px no-repeat}
+
+/* summary strip */
+.strip{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--sp-4);margin-bottom:var(--sp-4)}
+.stat{padding:16px 20px}
+.stat .num{font-size:var(--fs-num);line-height:1;display:block;margin:8px 0 4px}
+.stat .sub{color:var(--text-2);font-size:var(--fs-sm)}
+.stat.alert .num{color:var(--red);text-shadow:0 0 18px color-mix(in srgb,var(--red) var(--glow-a),transparent)}
+.stat.cy .num{color:var(--cyan);text-shadow:0 0 18px color-mix(in srgb,var(--cyan) var(--glow-a),transparent)}
+.attn{display:flex;align-items:center;gap:14px;padding:12px 16px;margin-bottom:var(--sp-5);border-color:color-mix(in srgb,var(--red) 40%,transparent)!important;width:100%;text-align:left;cursor:pointer;color:var(--text);font:inherit}
+.attn:hover{box-shadow:var(--glow-red)}
+.attn .tag{font:600 var(--fs-micro) var(--font-mono);letter-spacing:.1em;color:var(--red);border:1px solid color-mix(in srgb,var(--red) 55%,transparent);padding:3px 8px;border-radius:var(--r-sm)}
+.attn .go{margin-left:auto;color:var(--text-2);font-size:var(--fs-sm)}
+
+/* tiles + tilt (transform only; glow is a translated blob) */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:var(--sp-4);perspective:1200px}
+.tile{display:block;text-decoration:none;padding:18px 20px;--rx:0deg;--ry:0deg;--lift:0px;
+  transform:rotateX(var(--rx)) rotateY(var(--ry)) translateY(var(--lift));
+  transition:transform 520ms var(--ease),box-shadow var(--dur) var(--ease),border-color var(--dur)}
+.tile.hot{transition:transform 120ms ease-out,box-shadow var(--dur) var(--ease),border-color var(--dur)}
+.tile:hover,.tile:focus-visible{--lift:-4px;box-shadow:var(--glow-cyan),var(--elev-2);border-color:color-mix(in srgb,var(--cyan) 45%,transparent)}
+.tile.has-block{border-color:color-mix(in srgb,var(--red) 40%,transparent)}
+.glare{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none;opacity:0;transition:opacity 300ms var(--ease)}
+.glare i{position:absolute;left:0;top:0;width:440px;height:440px;margin:-220px 0 0 -220px;border-radius:50%;
+  background:radial-gradient(circle,var(--glare),transparent 62%);transform:translate3d(50%,50%,0)}
+.tile.hot .glare{opacity:1}
+.tile .row{display:flex;align-items:flex-start;gap:12px}
+.tile h3{font:600 20px/1.2 var(--font-display);margin:2px 0 0;letter-spacing:.02em}
+.blk{margin-left:auto;text-align:right;min-width:76px}
+.blk .num{font-size:38px;line-height:1;display:block}
+.blk.on .num{color:var(--red);text-shadow:0 0 16px color-mix(in srgb,var(--red) var(--glow-a),transparent)}
+.blk.off .num{color:var(--text-3)}
+.seg{display:flex;height:10px;border-radius:var(--r-pill);overflow:hidden;margin:16px 0 8px;background:var(--raise);gap:2px;transform-origin:left center}
+.seg i{display:block;height:100%}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:var(--fs-sm);color:var(--text-2)}
+.legend b{font-family:var(--font-display);color:var(--text);font-weight:600;margin-right:3px}
+.sw{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;vertical-align:1px}
+.kv{display:grid;grid-template-columns:118px 1fr;gap:6px 12px;margin-top:14px;padding-top:12px;border-top:1px dashed var(--line-strong);font-size:var(--fs-sm)}
+.kv dt{margin:0}.kv dd{margin:0;color:var(--text)}
+.agent{color:var(--cyan);font-family:var(--font-mono);font-size:12px}
+.sample-tag{font:600 10px var(--font-mono);letter-spacing:.12em;color:var(--amber);border:1px solid color-mix(in srgb,var(--amber) 55%,transparent);background:color-mix(in srgb,var(--amber) 8%,transparent);border-radius:4px;padding:2px 6px;text-transform:uppercase}
+.tile.sample h3{color:var(--text-2)}
+.section-h{display:flex;align-items:baseline;gap:12px;margin:var(--sp-6) 0 var(--sp-3)}
+
+/* pills */
+.pill{position:relative;display:inline-flex;align-items:center;gap:6px;font:600 12px/1 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;padding:5px 9px;border-radius:var(--r-pill);white-space:nowrap}
+.pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.s-planned{color:var(--slate);background:color-mix(in srgb,var(--slate) var(--tint),transparent)}
+.s-in_progress{color:var(--cyan);background:color-mix(in srgb,var(--cyan) var(--tint),transparent)}
+.s-blocked{color:var(--red);background:color-mix(in srgb,var(--red) var(--tint),transparent)}
+.s-done{color:var(--green);background:color-mix(in srgb,var(--green) var(--tint),transparent)}
+.s-blocked::after{content:"";position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--red) 55%,transparent),0 0 14px color-mix(in srgb,var(--red) 40%,transparent);opacity:0;animation:ring 2.6s ease-in-out infinite}
+@keyframes ring{0%{opacity:0;transform:scale(1)}35%{opacity:.85}100%{opacity:0;transform:scale(1.22,1.4)}}
+.c-planned{background:var(--slate)}.c-in_progress{background:var(--cyan)}.c-blocked{background:var(--red)}.c-done{background:var(--green)}
+
+/* venture + initiative */
+.vhead{display:grid;grid-template-columns:1.4fr 1fr;gap:var(--sp-4);margin-bottom:var(--sp-5)}
+.vhead .panel{padding:20px 22px}
+.init{padding:20px 22px;margin-bottom:var(--sp-4);display:grid;grid-template-columns:1fr 280px;gap:20px;align-items:start}
+.init h3{font:600 20px/1.25 var(--font-display);margin:6px 0 4px}
+.init h3 a{text-decoration:none}
+.init h3 a:hover{color:var(--cyan)}
+.bar{height:8px;border-radius:var(--r-pill);background:var(--raise);overflow:hidden;margin:10px 0 6px}
+.bar i{display:block;height:100%;width:100%;transform-origin:left center;background:linear-gradient(90deg,var(--cyan),var(--bar-hi));box-shadow:0 0 12px color-mix(in srgb,var(--cyan) var(--glow-a),transparent)}
+.grow{animation:grow 900ms var(--ease) both;animation-delay:var(--d,0ms)}
+@keyframes grow{from{transform:scaleX(0)}}
+.stepper{display:flex;list-style:none;padding:0;margin:14px 0 0;gap:0}
+.stepper li{flex:1;position:relative;padding-top:18px;font-size:12px;color:var(--text-3);text-align:center}
+.stepper li::before{content:"";position:absolute;top:5px;left:50%;width:10px;height:10px;margin-left:-5px;border-radius:50%;border:2px solid var(--text-3);background:var(--panel);z-index:1}
+.stepper li::after{content:"";position:absolute;top:9px;left:-50%;width:100%;height:2px;background:var(--line-strong)}
+.stepper li:first-child::after{display:none}
+.stepper li.done{color:var(--text-2)}
+.stepper li.done::before{background:var(--cyan);border-color:var(--cyan)}
+.stepper li.done::after{background:var(--cyan)}
+.stepper li.now{color:var(--amber);font-weight:600}
+.stepper li.now::before{border-color:var(--amber);box-shadow:0 0 0 4px color-mix(in srgb,var(--amber) 20%,transparent)}
+.stepper li.now::after{background:var(--cyan)}
+.nogtm{margin-top:14px;font-size:var(--fs-sm);color:var(--text-2);border:1px dashed var(--line-strong);border-radius:var(--r-md);padding:10px 12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--cyan);color:var(--on-accent);border:0;border-radius:var(--r-pill);padding:9px 16px;font:600 var(--fs-sm) var(--font-body);cursor:pointer;text-decoration:none}
+.btn:hover{filter:brightness(1.1)}
+.btn.ghost{background:transparent;color:var(--text);border:1px solid var(--line-strong)}
+.btn.ghost:hover{border-color:var(--cyan)}
+
+/* tasks */
+.tasks{display:grid;gap:10px}
+.task{display:grid;grid-template-columns:130px 1.5fr 140px 1.3fr 24px;align-items:center;gap:16px;padding:14px 18px;width:100%;text-align:left;color:var(--text);font:inherit;cursor:pointer;transition:transform var(--dur-fast) var(--ease),box-shadow var(--dur-fast),border-color var(--dur-fast)}
+.task:hover{transform:translateX(3px);border-color:color-mix(in srgb,var(--cyan) 45%,transparent);box-shadow:var(--glow-cyan)}
+.task.is-blocked{border-color:color-mix(in srgb,var(--red) 45%,transparent)}
+.task .t{font-weight:500}
+.task .id{display:block;margin-top:2px}
+.dep{display:inline-flex;align-items:center;gap:6px;font:500 12px var(--font-mono);color:var(--cyan);background:color-mix(in srgb,var(--cyan) 8%,transparent);border:1px solid color-mix(in srgb,var(--cyan) 35%,transparent);border-radius:var(--r-sm);padding:4px 8px;cursor:pointer;text-decoration:none}
+.dep:hover{background:color-mix(in srgb,var(--cyan) 16%,transparent)}
+.dep.red{color:var(--red);background:color-mix(in srgb,var(--red) 8%,transparent);border-color:color-mix(in srgb,var(--red) 45%,transparent)}
+.th{display:grid;grid-template-columns:130px 1.5fr 140px 1.3fr 24px;gap:16px;padding:0 18px 4px}
+.restricted-bg,.task.restricted{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--amber) var(--stripe),transparent) 0 10px,transparent 10px 20px),var(--glass)}
+.task.restricted{border-color:color-mix(in srgb,var(--amber) 45%,transparent)}
+.lock{color:var(--amber)}
+.masked{display:inline-block;height:10px;width:180px;border-radius:3px;background:linear-gradient(90deg,var(--mask-a),var(--mask-b),var(--mask-a));vertical-align:middle}
+
+/* drawer */
+.scrim{position:fixed;inset:0;background:var(--scrim);opacity:0;pointer-events:none;transition:opacity var(--dur);z-index:40}
+.scrim.on{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(480px,100%);background:var(--drawer);border-left:1px solid var(--line-strong);box-shadow:-30px 0 60px rgba(0,0,0,.35);
+  transform:translateX(102%);transition:transform var(--dur) var(--ease);z-index:50;display:flex;flex-direction:column}
+[data-theme="light"] .drawer{box-shadow:-24px 0 60px rgba(20,40,70,.16)}
+.drawer.on{transform:none}
+.drawer::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,var(--cyan),transparent 70%);opacity:.8}
+.drawer header{display:flex;align-items:center;gap:10px;padding:18px 22px;border-bottom:1px solid var(--line-strong)}
+.drawer .x{margin-left:auto;background:none;border:1px solid var(--line-strong);color:var(--text);border-radius:8px;width:34px;height:34px;cursor:pointer;font-size:18px}
+.drawer .body{padding:22px;overflow:auto;flex:1}
+.drawer h2{font-size:22px;margin:8px 0 12px}
+.drawer .kv{grid-template-columns:120px 1fr;border-top:1px solid var(--line-strong)}
+.cite{font:500 12px var(--font-mono);color:var(--cyan);background:color-mix(in srgb,var(--cyan) 8%,transparent);border:1px solid color-mix(in srgb,var(--cyan) 35%,transparent);border-radius:4px;padding:1px 6px;cursor:pointer;text-decoration:none;white-space:nowrap}
+.cite:hover{background:color-mix(in srgb,var(--cyan) 16%,transparent)}
+.answer{position:relative}
+.answer p{margin:0 0 12px;color:var(--text)}
+.answer .q{color:var(--text-2);border-left:2px solid var(--cyan);padding-left:10px;margin-bottom:16px}
+.ex{display:inline-block;font:600 11px var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--amber);border:1px solid color-mix(in srgb,var(--amber) 55%,transparent);border-radius:4px;padding:3px 8px}
+.w{opacity:0;transition:opacity 220ms ease-out}
+.w.on{opacity:1}
+.typing{overflow:hidden}
+.typing::after{content:"";position:absolute;inset:-20% 0;pointer-events:none;width:40%;
+  background:linear-gradient(100deg,transparent,var(--shimmer),transparent);mix-blend-mode:overlay;animation:sweep 1.1s linear infinite}
+@keyframes sweep{from{transform:translateX(-110%)}to{transform:translateX(260%)}}
+.think{display:grid;gap:10px;margin-top:18px;position:relative;overflow:hidden}
+.think i{display:block;height:12px;border-radius:6px;background:var(--raise)}
+.think i:nth-child(2){width:86%}.think i:nth-child(3){width:64%}
+.think::after{content:"";position:absolute;inset:0;width:45%;background:linear-gradient(100deg,transparent,color-mix(in srgb,var(--cyan) 22%,transparent),transparent);animation:sweep 1.1s linear infinite}
+.lockbox{text-align:center;padding:30px 10px}
+.lockbox svg{color:var(--amber);filter:drop-shadow(0 0 12px color-mix(in srgb,var(--amber) 35%,transparent))}
+
+/* ask bar */
+.ask{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);width:min(880px,calc(100% - 32px));z-index:30;padding:10px 10px 10px 18px;display:flex;align-items:center;gap:12px;view-transition-name:askbar;
+  background:var(--ask-bg);backdrop-filter:blur(14px);border:1px solid color-mix(in srgb,var(--cyan) 40%,transparent);border-radius:16px;box-shadow:var(--elev-2)}
+.ask::before{content:"";position:absolute;inset:-4px;border-radius:20px;pointer-events:none;opacity:0;transition:opacity 260ms var(--ease);
+  box-shadow:0 0 0 2px var(--cyan),0 0 36px color-mix(in srgb,var(--cyan) 35%,transparent)}
+.ask:focus-within::before{opacity:1}
+.ask svg{color:var(--cyan)}
+.ask input{flex:1;background:none;border:0;color:var(--text);font:400 16px var(--font-body);padding:8px 0;min-width:0}
+.ask input::placeholder{color:var(--text-3)}
+.ask input:focus{outline:none}
+.kbd{font:500 11px var(--font-mono);color:var(--text-2);border:1px solid var(--line-strong);border-radius:5px;padding:3px 6px;white-space:nowrap}
+
+/* hover card */
+.hcard{position:fixed;left:0;top:0;z-index:60;width:300px;padding:14px 16px;border-radius:12px;pointer-events:none;opacity:0;
+  background:var(--drawer);border:1px solid var(--line-strong);box-shadow:var(--elev-2);transition:opacity 160ms ease-out;will-change:transform,opacity}
+.hcard.on{opacity:1}
+.hcard h4{margin:4px 0 10px;font:600 15px/1.3 var(--font-display)}
+.hcard dl{display:grid;grid-template-columns:78px 1fr;gap:6px 10px;margin:0;font-size:13px}
+.hcard dd{margin:0}
+.hcard .none{color:var(--text-2)}
+.hcard.locked{border-color:color-mix(in srgb,var(--amber) 55%,transparent)}
+
+/* map */
+.mapwrap{height:calc(100vh - 290px);min-height:460px;overflow:hidden;position:relative;cursor:grab;touch-action:none}
+.mapwrap.drag{cursor:grabbing}
+.world{position:absolute;left:0;top:0;width:1180px;height:720px;transform-origin:0 0}
+.world svg{position:absolute;inset:0;overflow:visible}
+.lane{position:absolute;border:1px dashed var(--line-strong);border-radius:16px;background:var(--lane-bg)}
+.lane .mono{position:absolute;top:-9px;left:16px;background:var(--bg-0);padding:0 8px;border-radius:4px}
+.sublabel{position:absolute;font:500 11px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);transition:opacity 220ms}
+.node{position:absolute;width:240px;height:92px;padding:12px 14px;border-radius:12px;background:var(--panel);border:1px solid var(--line-strong);color:var(--text);text-align:left;font:inherit;cursor:pointer;box-shadow:var(--elev-1);transition:opacity 220ms var(--ease),box-shadow var(--dur-fast),border-color var(--dur-fast)}
+.node:hover,.node:focus-visible,.node.src{border-color:var(--cyan);box-shadow:var(--glow-cyan)}
+.node .t{display:block;font-weight:500;font-size:14px;line-height:1.3;margin-top:8px}
+.node.blocked{border-color:color-mix(in srgb,var(--red) 65%,transparent);box-shadow:var(--glow-red)}
+.node.done{border-color:color-mix(in srgb,var(--green) 50%,transparent)}
+.node.restricted{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--amber) var(--stripe),transparent) 0 10px,transparent 10px 20px),var(--panel);border-color:color-mix(in srgb,var(--amber) 55%,transparent)}
+.node::before,.node::after{content:"";position:absolute;top:50%;width:10px;height:10px;margin-top:-5px;border-radius:50%;background:var(--bg-0);border:2px solid var(--text-3)}
+.node::before{left:-6px}.node::after{right:-6px}
+.edgeg{transition:opacity 220ms var(--ease)}
+.edge{fill:none;stroke:var(--cyan);stroke-width:2;stroke-dasharray:6 6;animation:flow 1.2s linear infinite}
+.edge.blocked{stroke:var(--red);stroke-width:2.5;animation-duration:.9s}
+.edge-halo{fill:none;stroke:var(--cyan);stroke-width:10;opacity:0;transition:opacity 220ms var(--ease)}
+.edge-halo.blocked{stroke:var(--red)}
+.edgeg.lit .edge-halo{opacity:.22}
+.edge-bg{fill:none;stroke:color-mix(in srgb,var(--cyan) 15%,transparent);stroke-width:6}
+.edge-bg.blocked{stroke:color-mix(in srgb,var(--red) 18%,transparent)}
+@keyframes flow{to{stroke-dashoffset:-24}}
+.world.focus .node:not(.lit),.world.focus .edgeg:not(.lit),.world.focus .edgelabel:not(.lit),.world.focus .sublabel{opacity:.25}
+.maptools{position:absolute;right:14px;top:14px;display:flex;flex-direction:column;gap:6px;z-index:2}
+.maptools button{width:36px;height:36px;border-radius:8px;background:var(--panel);border:1px solid var(--line-strong);color:var(--text);font:600 16px var(--font-mono);cursor:pointer}
+.maptools button:hover{border-color:var(--cyan)}
+.maplegend{position:absolute;left:14px;top:14px;z-index:2;padding:10px 14px;display:flex;gap:16px;font-size:12px;color:var(--text-2)}
+.maplegend i{display:inline-block;width:22px;height:0;border-top:2px dashed var(--cyan);vertical-align:3px;margin-right:6px}
+.maplegend i.r{border-color:var(--red)}
+.edgelabel{position:absolute;font:600 10px var(--font-mono);letter-spacing:.1em;color:var(--red);background:var(--panel);border:1px solid color-mix(in srgb,var(--red) 55%,transparent);border-radius:4px;padding:2px 6px;transition:opacity 220ms}
+.minimap{position:absolute;right:14px;bottom:14px;z-index:2;width:196px;height:120px;padding:6px;overflow:hidden}
+.minimap svg{width:100%;height:100%;display:block}
+.minimap .mm-node{rx:10;fill:var(--raise);stroke:var(--line-strong);stroke-width:4}
+.minimap .mm-node.blocked{fill:color-mix(in srgb,var(--red) 35%,var(--raise));stroke:var(--red)}
+.minimap .mm-node.done{stroke:var(--green)} .minimap .mm-node.in_progress{stroke:var(--cyan)}
+.minimap .mm-node.restricted{fill:color-mix(in srgb,var(--amber) 25%,var(--raise));stroke:var(--amber)}
+.minimap .mm-edge{stroke:var(--cyan);stroke-width:6;fill:none}.minimap .mm-edge.blocked{stroke:var(--red)}
+.minimap .mm-view{fill:color-mix(in srgb,var(--cyan) 8%,transparent);stroke:var(--cyan);stroke-width:6}
+
+.empty{padding:48px;text-align:center}
+.fade-in{animation:fadeup var(--dur-slow) var(--ease) backwards}
+@keyframes fadeup{from{opacity:0;translate:0 8px}}
+.grid>.tile{animation:fadeup var(--dur-slow) var(--ease) backwards}
+.foot{color:var(--text-3);font-size:12px;margin-top:var(--sp-6)}
+
+/* page transitions (View Transitions API; fade-in class is the fallback) */
+::view-transition-old(page){animation:vt-out 200ms var(--ease) both}
+::view-transition-new(page){animation:vt-in 360ms var(--ease) both}
+@keyframes vt-out{to{opacity:0;transform:translateY(-8px) scale(.995)}}
+@keyframes vt-in{from{opacity:0;transform:translateY(12px)}}
+::view-transition-group(hero){animation-duration:460ms;animation-timing-function:var(--ease)}
+html.vt-nav::view-transition-old(root),html.vt-nav::view-transition-new(root){animation:none}
+html.vt-nav .fade-in{animation:none}
+::view-transition-old(root),::view-transition-new(root){animation-duration:320ms}
+
+@media (max-width:900px){
+  .strip{grid-template-columns:repeat(2,1fr)} .vhead,.init{grid-template-columns:1fr}
+  .grid{grid-template-columns:1fr} nav.tabs{display:none} .theme-btn .lbl{display:none}
+  .task,.th{grid-template-columns:1fr} .th{display:none}
+}
+.still *,.still *::before,.still *::after{animation:none!important;transition:none!important}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  .tile:hover,.task:hover{transform:none}
+}
+
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){
+  color-scheme:light;
+  --bg-0:#EAEFF5; --bg-1:#F3F6F9; --panel:#FBFCFD; --raise:#E2E8F0; --drawer:#F6F8FB;
+  --glass:rgba(253,254,255,.84); --ask-bg:rgba(251,252,254,.94);
+  --header-bg:linear-gradient(180deg,rgba(243,246,249,.96),rgba(243,246,249,.84));
+  --line:rgba(30,70,120,.07); --line-strong:rgba(30,70,120,.17);
+  --text:#0A1A2F; --text-2:#33455D; --text-3:#4F6077;
+  --cyan:#086C93; --amber:#8A5200; --red:#BB2532; --green:#0A7044; --slate:#55667F;
+  --on-accent:#FFFFFF; --bar-hi:#1E9BC8; --tint:11%; --stripe:8%; --glow-a:0%;
+  --glow-cyan:0 0 0 1px rgba(8,108,147,.38),0 10px 30px rgba(8,108,147,.16);
+  --glow-red:0 0 0 1px rgba(187,37,50,.42),0 10px 28px rgba(187,37,50,.14);
+  --elev-1:0 1px 0 rgba(255,255,255,.95) inset,0 1px 2px rgba(20,40,70,.06),0 8px 24px rgba(20,40,70,.07);
+  --elev-2:0 1px 0 #fff inset,0 2px 6px rgba(20,40,70,.08),0 24px 48px rgba(20,40,70,.14);
+  --scan:rgba(20,40,70,.012); --sheen:rgba(255,255,255,.75);
+  --bg-glow-a:rgba(8,108,147,.10); --bg-glow-b:rgba(138,82,0,.05);
+  --scrim:rgba(20,35,60,.22); --lane-bg:rgba(255,255,255,.5); --mask-a:#E2E8F0; --mask-b:#C9D3E0;
+  --glare:rgba(8,108,147,.10); --tick-a:.7; --shimmer:rgba(255,255,255,.75);
+}}
+/* Generated from the approved tokens.json. Do not edit. */
+:root[data-theme="dark"]{--bg-0:#05080E;--bg-1:#0A111B;--panel:#0E1724;--raise:#132033;--drawer:#0C1522;--text:#E7EEF6;--text-2:#A3B4C7;--text-3:#7D92A9;--cyan:#43E3FF;--amber:#FFB547;--red:#FF6B70;--green:#4BE3A0;--slate:#93A4BC;--on-accent:#05080E;--glass-effective:#0D1521;--ask-effective:#0A101A;--tint:14.000000000000002%}
+:root[data-theme="light"]{--bg-0:#EAEFF5;--bg-1:#F3F6F9;--panel:#FBFCFD;--raise:#E2E8F0;--drawer:#F6F8FB;--text:#0A1A2F;--text-2:#33455D;--text-3:#4F6077;--cyan:#086C93;--amber:#8A5200;--red:#BB2532;--green:#0A7044;--slate:#55667F;--on-accent:#FFFFFF;--glass-effective:#FAFCFD;--ask-effective:#FAFBFD;--tint:11%}
+
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--bg-0:#EAEFF5;--bg-1:#F3F6F9;--panel:#FBFCFD;--raise:#E2E8F0;--drawer:#F6F8FB;--text:#0A1A2F;--text-2:#33455D;--text-3:#4F6077;--cyan:#086C93;--amber:#8A5200;--red:#BB2532;--green:#0A7044;--slate:#55667F;--on-accent:#FFFFFF;--glass-effective:#FAFCFD;--ask-effective:#FAFBFD;--tint:11%}}
+html,body,#root{height:100%;min-width:360px}
+body{overflow:hidden}
+header.top{height:74px;padding:14px 32px}
+.brand-mark{font-size:36px;line-height:1;color:var(--cyan);margin-right:4px}
+main#canvas{max-width:none;padding:18px 32px 16px;height:calc(100% - 74px);display:flex;flex-direction:column;overflow:hidden}
+.intro{display:flex;align-items:center;justify-content:space-between;gap:20px}
+.intro .mono{margin:0 0 6px}.intro h1{font-size:28px}.intro .lede{margin-bottom:8px}
+.mode{padding:9px 14px;border:1px solid var(--line-strong);border-radius:var(--r-pill);white-space:nowrap}
+button{font:inherit}button:disabled{opacity:.6;cursor:not-allowed}
+.empty p{color:var(--text-2)}
+.intro-actions{display:flex;align-items:center;gap:10px}
+.flow-wrap{position:relative;flex:1;min-height:0;border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden}
+.flow-wrap .react-flow{width:100%;height:100%;background:transparent}
+.react-flow__node-venture{width:420px}
+.react-flow__node-venture .tile{min-height:188px}
+.react-flow__node-card{width:260px}
+.react-flow__controls-button{width:44px;height:44px;background:var(--panel);border-bottom:1px solid var(--line);fill:var(--text)}
+.react-flow__minimap{background:var(--panel)!important}
+.intro-actions .btn,.search .btn,.back,.theme-btn,.editor-form .btn,.drawer .x,.skip{min-width:44px;min-height:44px}
+.theme-btn{height:44px}
+.drawer .x{width:44px;height:44px}
+.skip{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center}
+body:focus,body:focus-visible{outline:3px solid var(--cyan);outline-offset:-6px}
+.tile .btn,.node-card .btn{min-width:44px;min-height:44px;transform:scale(calc(1 / var(--canvas-zoom, 1)));transform-origin:center}
+.tile .row h3,.node-card .t,.hover-slot h4{min-width:0;overflow-wrap:anywhere}
+.tile .row h3{flex:1}
+.node-card .t{overflow-wrap:anywhere}
+.react-flow__attribution{background:var(--panel);color:var(--text-3)}
+.react-flow__handle{width:10px;height:10px;background:var(--bg-0);border:2px solid var(--text-3)}
+.node-card{width:260px;min-height:96px;padding:12px 14px;border-radius:12px;color:var(--text);text-align:left;cursor:grab}
+.react-flow__node:not(.draggable) .node-card{cursor:default}
+.node-card .t{display:block;margin-top:8px;font-weight:500;font-size:14px;line-height:1.3;white-space:normal}
+.node-card.is-blocked,.health-red{border-color:color-mix(in srgb,var(--red) 65%,transparent);box-shadow:var(--glow-red)}
+.health-yellow{border-color:color-mix(in srgb,var(--amber) 65%,transparent)}
+.health-green{border-color:color-mix(in srgb,var(--green) 50%,transparent)}
+.tile .btn,.node-card .btn{margin-top:10px}
+.search{display:flex;gap:8px;margin:0 0 12px}
+.search input{flex:1;min-width:0;background:var(--panel);color:var(--text);border:1px solid var(--line-strong);border-radius:var(--r-pill);padding:8px 14px;font:400 14px var(--font-body)}
+.hits{display:flex;flex-wrap:wrap;gap:8px;max-height:160px;overflow:auto;margin:0;padding:8px;list-style:none;background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--r-lg)}
+.hits button,.hits .hit-note{display:inline-flex;align-items:center;color:var(--text);padding:6px 10px}
+.hits button{min-width:44px;min-height:44px;cursor:pointer;background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--r-pill)}
+.hits .hit-note{cursor:default;background:transparent;border:0;border-radius:0;padding:0}
+.canvas-stack{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
+.canvas-overlays{position:absolute;z-index:6;top:8px;left:8px;right:8px;display:flex;flex-direction:column;align-items:stretch;gap:8px;pointer-events:none}
+.canvas-overlays>*{pointer-events:auto}
+.canvas-overlays .attn{position:static;width:auto;margin:0;background:var(--panel)}
+.canvas-overlays .show-hidden{align-self:flex-end;min-width:44px;min-height:44px;background:var(--panel)}
+.canvas-overlays .btn{min-width:44px;min-height:44px}
+.editor-form label{display:grid;gap:6px;margin:0 0 14px;font:500 12px var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}
+.editor-form input,.editor-form select{min-height:44px;text-transform:none;letter-spacing:0;font:400 15px var(--font-body);color:var(--text);background:var(--bg-0);border:1px solid var(--line-strong);border-radius:8px;padding:8px 10px}
+@media(max-width:375px){
+  .react-flow__minimap,.react-flow__controls{display:none}
+  .node-card{min-width:44px;min-height:44px}
+  .node-card .btn{transform:none;min-width:calc(44px / var(--canvas-zoom, 1));min-height:calc(44px / var(--canvas-zoom, 1))}
+}
+.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}
+.command{position:fixed;left:50%;top:16%;transform:translateX(-50%);z-index:80;width:min(680px,calc(100% - 32px));padding:16px;display:grid;gap:10px}
+.command input{font:400 16px var(--font-body);color:var(--text);background:var(--bg-0);border:1px solid var(--line-strong);border-radius:10px;padding:10px 12px}
+.command p{margin:0;color:var(--text-2);font-size:13px}
+.hover-slot{display:flex;align-items:center;gap:16px;height:52px;flex:none;overflow:hidden;margin:0 0 10px;padding:8px 14px}
+.hover-slot .mono,.hover-slot h4{margin:0}
+.hover-slot h4{font:600 15px/1.2 var(--font-display)}
+.hover-slot dl{display:flex;flex-wrap:wrap;gap:8px 18px;margin:0}
+.hover-slot dt{color:var(--text-3);font:500 11px var(--font-mono);letter-spacing:.06em;text-transform:uppercase}
+.hover-slot dd{margin:0}
+.hover-slot h4,.hover-slot dd,.hover-slot .mono{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.hover-slot dl{flex-wrap:nowrap;min-width:0;overflow:hidden}
+.editor-form header h2{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.conflict{border:1px solid var(--red);border-radius:8px;padding:12px;margin:0 0 14px}
+.conflict h3,.conflict p{margin:0 0 8px}
+.conflict .btn{margin:0 8px 8px 0}
+@media(max-width:640px){.hover-slot{height:44px;padding:4px 12px}}
+.link-reconnecting .dot,.link-reconnecting .dot::after{background:var(--amber);animation:none}
+.link-offline .dot,.link-offline .dot::after{background:var(--red);animation:none}
+.panel.empty .btn{min-height:44px;min-width:44px}
+.panel.empty .btn:focus{outline:3px solid var(--cyan);outline-offset:3px}
+button[aria-disabled="true"]{opacity:.6;cursor:not-allowed}
+@media(max-width:700px){header.top{padding:12px 18px}.live{display:none}main#canvas{padding:18px}.intro{align-items:start}.intro h1{font-size:23px}.mode{font-size:9px;white-space:normal}}
+
+
+/* Page-host adjustments */
+[data-theme="light"] .drawer{box-shadow:-24px 0 60px rgba(20,40,70,.16)}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]) .drawer{box-shadow:-24px 0 60px rgba(20,40,70,.16)}}
+#root{height:100%}
+.boot{display:grid;place-items:center;height:100%;font:400 15px var(--font-body);color:var(--text-2)}
+/* Mind-map overview and the edit panel outline */
+.tile-top,.card-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.tile-top p{margin:0}
+.tree-toggle{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 10px;border-radius:var(--r-pill);border:1px solid var(--line-strong);background:var(--panel);color:var(--text);font:600 13px/1 var(--font-mono);cursor:pointer}
+.tree-toggle:hover,.tree-toggle:focus-visible,.tree-toggle.on{border-color:color-mix(in srgb,var(--cyan) 60%,transparent);color:var(--cyan)}
+.tree-handle{opacity:0;pointer-events:none}
+.react-flow__node-mini{width:250px}
+.mini-card{display:flex;align-items:center;gap:8px;width:250px;min-height:48px;padding:8px 12px;border-radius:10px;color:var(--text);font-size:13px;line-height:1.3;cursor:pointer}
+.mini-card .t{flex:1;min-width:0;overflow-wrap:anywhere}
+.dot.s-planned,.dot.s-in_progress,.dot.s-blocked,.dot.s-done{flex:none;width:8px;height:8px;border-radius:50%;background:currentColor;display:inline-block}
+.react-flow__node-venture .tile,.react-flow__node-card .node-card{cursor:pointer}
+.outline{margin-top:26px;border-top:1px solid var(--line-strong);padding-top:16px}
+.outline h3{margin:0 0 10px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-2)}
+.outline h3 span{color:var(--text-3)}
+.outline ul{list-style:none;margin:0;padding:0}
+.outline-row{display:flex;align-items:center;gap:8px;min-height:44px;border-bottom:1px solid var(--line)}
+.outline-sub{padding-left:28px!important}
+.outline-sub .outline-row{min-height:40px}
+.outline-flip{flex:none;width:28px;height:28px;display:grid;place-items:center;border:0;background:none;color:var(--text-2);font-size:14px;cursor:pointer;border-radius:6px}
+.outline-flip:hover:not(:disabled){background:color-mix(in srgb,var(--cyan) 14%,transparent);color:var(--cyan)}
+.outline-flip:disabled{cursor:default;opacity:.5}
+.outline-open{flex:1;min-width:0;text-align:left;border:0;background:none;color:var(--text);font:500 14px/1.3 var(--font-body);padding:6px 0;cursor:pointer;overflow-wrap:anywhere}
+.outline-open:hover,.outline-open:focus-visible{color:var(--cyan);text-decoration:underline}
+.outline-count{color:var(--text-3);font-size:12px}
+.outline .pill{font-size:10px;padding:4px 7px}
+.outline-empty{color:var(--text-2);font-size:14px}
+/* Plus buttons, card colors, notes, kind */
+.card-tools{display:inline-flex;align-items:center;gap:6px;transform:scale(min(calc(1 / var(--canvas-zoom, 1)), 2));transform-origin:right center}
+.tree-toggle.add{min-width:32px;justify-content:center;font-size:18px;padding:2px 8px}
+.node-card.has-color{--accent-x:var(--accent)}
+.node-card::after,.mini-card::after{content:"";position:absolute;left:-1px;top:-1px;bottom:-1px;width:6px;border-radius:12px 0 0 12px;background:var(--accent-x,transparent);pointer-events:none}
+.mini-card{position:relative}
+.node-card.has-color{padding-left:20px;background:color-mix(in srgb,var(--accent-x) 12%,var(--panel))}
+[data-theme="light"] .node-card[data-kind="initiative"],[data-theme="light"] .node-card[data-kind="task"],[data-theme="light"] .mini-card{padding-left:20px}
+[data-theme="light"] .node-card[data-kind="initiative"]{--accent-x:var(--accent,#4A6FA5)}
+[data-theme="light"] .node-card[data-kind="task"],[data-theme="light"] .mini-card{--accent-x:var(--accent,#BB2532)}
+[data-theme="light"] .node-card[data-kind="initiative"],[data-theme="light"] .node-card[data-kind="task"],[data-theme="light"] .mini-card{background:color-mix(in srgb,var(--accent-x) 14%,var(--panel));border-color:color-mix(in srgb,var(--accent-x) 35%,transparent)}
+@media (prefers-color-scheme: light){
+:root:not([data-theme="dark"]) .node-card[data-kind="initiative"],:root:not([data-theme="dark"]) .node-card[data-kind="task"],:root:not([data-theme="dark"]) .mini-card{padding-left:20px;background:color-mix(in srgb,var(--accent-x) 14%,var(--panel));border-color:color-mix(in srgb,var(--accent-x) 35%,transparent)}
+:root:not([data-theme="dark"]) .node-card[data-kind="initiative"]{--accent-x:var(--accent,#4A6FA5)}
+:root:not([data-theme="dark"]) .node-card[data-kind="task"],:root:not([data-theme="dark"]) .mini-card{--accent-x:var(--accent,#BB2532)}
+}
+.editor-form textarea{min-height:96px;resize:vertical;text-transform:none;letter-spacing:0;font:400 15px/1.4 var(--font-body);color:var(--text);background:var(--bg-0);border:1px solid var(--line-strong);border-radius:8px;padding:8px 10px}
+.colors{border:0;margin:0 0 14px;padding:0}
+.colors legend{font:500 12px var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--text-3);margin-bottom:8px}
+.swatches{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.swatch{width:36px;height:36px;border-radius:50%;border:2px solid var(--line-strong);cursor:pointer;padding:0;display:grid;place-items:center}
+.swatch.on{outline:3px solid var(--cyan);outline-offset:2px}
+.swatch.none{width:auto;border-radius:var(--r-pill);padding:0 12px;background:var(--bg-0);color:var(--text);font:500 13px var(--font-body)}
+.editor-form .swatch.custom{margin:0;overflow:hidden;background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red)}
+.swatch.custom input{opacity:0;width:36px;height:36px;min-height:0;cursor:pointer;padding:0;border:0}
+.swatch-dot{flex:none;width:10px;height:10px;border-radius:3px}
+.drawer-under,.drawer-kind{margin:0 0 14px;color:var(--text-2)}
+.drawer-under b{color:var(--text)}
+.danger-zone{margin-top:22px;padding-top:14px;border-top:1px solid var(--line-strong)}
+.btn.danger{color:var(--red);border-color:color-mix(in srgb,var(--red) 45%,transparent)}
+.confirm-delete{display:grid;gap:10px}
+.confirm-delete p{margin:0;color:var(--text)}
+.btn.danger-solid{background:var(--red);border-color:var(--red);color:#fff}
+.field-note{text-transform:none;letter-spacing:0;font:400 14px var(--font-body);color:var(--text-2)}
+/* Light mode: ventures are silver cards */
+[data-theme="light"] .react-flow__node-venture .tile{background:linear-gradient(180deg,#F4F6F8 0%,#DDE2E7 100%);border-color:#AEB6BF}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]) .react-flow__node-venture .tile{background:linear-gradient(180deg,#F4F6F8 0%,#DDE2E7 100%);border-color:#AEB6BF}}
+/* People drawer and comments */
+.people-scrim{z-index:60}
+.people-drawer{z-index:61}
+.btn.small{min-height:34px;padding:6px 12px;font-size:13px}
+.avatar{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--cyan) 18%,var(--panel));color:var(--text);font:600 13px/1 var(--font-body)}
+.people-list{list-style:none;margin:0 0 18px;padding:0}
+.people-list>li{border-bottom:1px solid var(--line);padding:10px 0;display:grid;gap:10px}
+.person-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.person-who{flex:1;min-width:140px;display:grid;gap:2px;color:var(--text)}
+.person-who b{font:600 15px var(--font-body)}
+.person-who .pill{justify-self:start}
+.person-who small{color:var(--text-2);font:400 13px var(--font-body);overflow-wrap:anywhere}
+.person-tools{display:flex;gap:6px;flex-wrap:wrap}
+.person-actions{display:flex;gap:8px}
+.people-add{margin-top:8px;padding-top:14px;border-top:1px solid var(--line-strong)}
+.people-add h3,.comments h3{margin:0 0 10px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-2)}
+.comments{margin:4px 0 18px;padding:14px 0 4px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.comments h3 span{color:var(--text-3)}
+.comment-list{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:10px}
+.comment{background:var(--bg-0);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.comment-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.comment-head b{color:var(--text);font:600 14px var(--font-body)}
+.comment-head small{color:var(--text-3);font:400 12px var(--font-body)}
+.comment-head>.link,.comment-confirm{margin-left:auto}
+.comment-confirm{display:inline-flex;gap:10px}
+.comment-text{margin:6px 0 0;color:var(--text);font:400 14px/1.45 var(--font-body);white-space:pre-wrap;overflow-wrap:anywhere}
+.mention{color:var(--cyan);font-weight:600;background:color-mix(in srgb,var(--cyan) 12%,transparent);border-radius:4px;padding:0 2px}
+.link{background:none;border:0;padding:4px 2px;color:var(--text-2);font:500 13px var(--font-body);cursor:pointer;text-decoration:underline}
+.link.danger{color:var(--red)}
+.composer{display:grid;gap:10px}
+.composer .comment-as{margin:0}
+.composer-box{position:relative}
+.composer-box textarea{width:100%;box-sizing:border-box;min-height:72px}
+.mention-list{position:absolute;left:0;right:0;top:100%;margin:4px 0 0;padding:4px;list-style:none;z-index:5;background:var(--panel);border:1px solid var(--line-strong);border-radius:10px;box-shadow:0 12px 30px rgba(0,0,0,.18);max-height:240px;overflow:auto}
+.mention-list li{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 8px;border-radius:8px;cursor:pointer;color:var(--text)}
+.mention-list li span{display:grid}
+.mention-list li small{color:var(--text-2);font:400 12px var(--font-body)}
+.mention-list li.on,.mention-list li:hover{background:color-mix(in srgb,var(--cyan) 16%,transparent)}
+.comment-empty{display:grid;gap:8px;justify-items:start}
+.editor-form .person-form label{margin-bottom:10px}
+.editor-form label{min-width:0}
+/* keep card buttons readable when zoomed far out: grow up to twice their size, no more */
+.tile .btn,.node-card .btn{transform:scale(min(calc(1 / var(--canvas-zoom, 1)), 2))}
+@media(max-width:375px){.node-card .btn{transform:none}}
+.editor-form select,.editor-form input:not([type=color]){width:100%;max-width:100%;box-sizing:border-box;min-width:0;text-overflow:ellipsis}
+.editor-form>.body>.btn+.comments{margin-top:18px}
+
+</style>
+<a class="skip" href="#canvas">Skip to canvas</a>
+<div id="root"><div class="boot" role="status">Loading the Chassis canvas…</div></div>
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script>
+/* React 18 ships no UMD jsx-runtime; React Flow's UMD build expects one. */
+(function(){var R=window.React;function jsx(t,p,k){return R.createElement(t,k===undefined?p:Object.assign({},p,{key:k}));}
+window.jsxRuntime={jsx:jsx,jsxs:jsx,Fragment:R.Fragment};})();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@xyflow/react@12.12.1/dist/umd/index.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@dagrejs/dagre@3.1.3/dist/dagre.min.js"></script>
+<script>
+(()=>{var An=window.React;var{useEffect:K,useMemo:Le,useRef:F,useState:N,useCallback:xo}=An;var mt=(e)=>window.ReactDOM.createRoot(e);var On=window.ReactFlow,{Background:ft,Controls:ht,MiniMap:gt,ReactFlow:bt,ReactFlowProvider:yt,useEdgesState:kt,useNodesInitialized:vt,useNodesState:wt,useReactFlow:Nt,Handle:Ne,Position:xe}=On;var Mn=new Set(["green","yellow","red","unknown"]);function de(e){return e==null?"":String(e)}function Pn(e){return Mn.has(e?.health?.color)?e.health.color:"unknown"}function Ie(e){if(!e)return"No committed activity";let t=new Date(e);if(Number.isNaN(t.getTime()))return"No committed activity";return new Intl.DateTimeFormat("en-US",{timeZone:"America/Phoenix",dateStyle:"medium",timeStyle:"short"}).format(t)}function fe(e,t){return{id:e.id,kind:t,title:de(e.title),health:Pn(e),status:e.status||"planned",version:e.version,owner:de(e.owner),next_step:de(e.next_step),blocker_reason:de(e.blocker_reason),due_at:de(e.due_at),next_milestone:de(e.next_milestone),milestone_due_at:de(e.milestone_due_at),last_activity_at:de(e.last_activity_at),counts:e.counts||null,progress:e.progress||null,depends_on:Array.isArray(e.depends_on)?e.depends_on.map(String):[],parent:de(e.parent),notes:de(e.notes),color:/^#[0-9a-f]{6}$/i.test(e.color||"")?e.color:"",childCount:Array.isArray(e.children)?e.children.length:0}}function xt(e){return(e||[]).map((t)=>({id:t.id,type:"venture",data:fe(t,"venture")}))}function Ct(e){let t=[],n=[];for(let i of e.initiatives||[]){t.push({id:i.id,type:"card",data:fe(i,"initiative")});let r=(l,h)=>{t.push({id:l.id,type:"card",data:fe(l,"task")}),n.push({id:`parent-${h}-${l.id}`,source:h,target:l.id,data:{kind:"parent",blocking:!1}});for(let y of(l.children||[]).filter((p)=>p.type==="task"))r(y,l.id)};for(let l of e.tasks?.[i.id]||[])r(l,i.id)}let a=new Set(t.map((i)=>i.id));for(let i of e.initiatives||[])if(i.parent&&a.has(i.parent))n.push({id:`parent-${i.parent}-${i.id}`,source:i.parent,target:i.id,data:{kind:"parent",blocking:!1}});for(let i of e.graph?.edges||[]){if(!a.has(i.from)||!a.has(i.to))continue;let r=Boolean(i.blocking);n.push({id:`depends-${i.from}-${i.to}`,source:i.from,target:i.to,label:r?"BLOCKING":void 0,data:{kind:"depends",blocking:r}})}return{nodes:t,edges:n}}function St(e,t,n){let a={};for(let i of["title","status","next_step","notes"])if(n[i]!==void 0&&(n[i]||"")!==(t[i]||""))a[i]=n[i];if(e==="initiative"&&n.color!==void 0&&(n.color||"")!==(t.color||""))a.color=n.color||null;if(e==="task"){let i=n.due_at||null;if(i!==(t.due_at||null))a.due_at=i;let r=n.status==="blocked"?n.blocker_reason:null,l=t.status==="blocked"?t.blocker_reason||null:null;if(r!==l)a.blocker_reason=r}return a}function _t(e,t){let n={};for(let a of Object.keys(e)){let i=t[a];if(Array.isArray(i))n[a]=[...i];else n[a]=i==null||i===""?null:i}return n}function Et(e,t,n){if(!e||!t||e.id===t.id)return{ok:!1,message:"Choose two different tasks."};if(e.kind!=="task"||t.kind!=="task")return{ok:!1,message:"Only tasks can be linked."};let a=n?new Set(n):null;if(a&&(!a.has(e.id)||!a.has(t.id)))return{ok:!1,message:"invalid dependency"};let i=(t.depends_on||[]).filter((r)=>!a||a.has(r));if(i.includes(e.id))return{ok:!1,message:"Those tasks are already linked."};return{ok:!0,id:t.id,version:t.version,changes:{depends_on:[...i,e.id]}}}function $t(e,t=[],n=[]){let a=new Set(n),i=e.filter((l)=>!a.has(l.id)),r=new Set(i.map((l)=>l.id));return{nodes:i,edges:t.filter((l)=>r.has(l.source)&&r.has(l.target))}}function Dt(e,t,n=2){if(!e||!t)return!1;return e.x<=t.x+n||e.y<=t.y+n||e.x>=t.x+t.width-n||e.y>=t.y+t.height-n}function Tt(e,t,n){let a=e.slice(0,-1);for(let i=a.length-1;i>=0;i-=1)if(a[i].id===t)return a.map((r,l)=>l===i?{...r,version:n}:r);return a}function Fe(e=""){let t=/^#\/v\/([a-z][a-z0-9]*(?:-[a-z0-9]+)*)$/.exec(e);return t?t[1]:null}function Je(e){return{onMouseEnter:(t)=>e.onHover(e,t.currentTarget.getBoundingClientRect()),onMouseLeave:()=>e.onClear(),onFocus:(t)=>e.onHover(e,t.currentTarget.getBoundingClientRect()),onBlur:()=>e.onClear()}}function Xe({data:e,label:t}){if(!e.onToggle||!e.childCount)return null;return React.createElement("button",{type:"button",className:`tree-toggle nodrag nopan${e.open?" on":""}`,"aria-expanded":Boolean(e.open),"aria-label":`${e.open?"Fold":"Show"} ${e.childCount} ${t} under ${e.title}`,title:e.open?"Fold up":`Show ${t}`,onClick:(n)=>{n.stopPropagation(),e.onToggle(e.id)},onDoubleClick:(n)=>n.stopPropagation()},React.createElement("span",{"aria-hidden":"true"},e.open?"▾":"▸"),React.createElement("span",{className:"mono"},e.childCount))}function Be({data:e,what:t}){if(!e.onAdd||!e.writes)return null;return React.createElement("button",{type:"button",className:"tree-toggle add nodrag nopan","aria-label":`Add ${t} under ${e.title}`,title:`Add ${t}`,"aria-disabled":e.canEdit?void 0:!0,onClick:(n)=>{if(n.stopPropagation(),e.canEdit)e.onAdd(e)},onDoubleClick:(n)=>n.stopPropagation()},React.createElement("span",{"aria-hidden":"true"},"+"))}function Rn(e){return e.color?{"--accent":e.color}:void 0}function At({data:e}){let t=e.counts?.blocked||0,n=Math.max(0,(e.counts?.tasks||0)-(e.counts?.done||0)-t);return React.createElement("div",{role:"button",tabIndex:0,"aria-label":e.title,"data-record-id":e.id,"data-kind":"venture","data-health":e.health,"data-task-count":e.counts?.tasks||0,className:`tile panel health-${e.health}${t?" has-block":""}`,onKeyDown:(a)=>{if(a.key==="Enter")a.preventDefault(),e.onOpen(e.id);if(a.key.toLowerCase()==="h"&&!a.metaKey&&!a.ctrlKey&&!a.altKey)a.preventDefault(),e.onHide?.(e.id)},...Je(e)},React.createElement("div",{className:"tile-top"},React.createElement("p",{className:"mono"},e.counts?.initiatives||0," projects · ",e.counts?.tasks||0," tasks"),React.createElement("span",{className:"card-tools"},React.createElement(Be,{data:e,what:"a project"}),React.createElement(Xe,{data:e,label:"projects"}))),React.createElement("div",{className:"row"},React.createElement("h3",null,e.title),React.createElement("span",{className:`blk ${t?"on":"off"}`},React.createElement("span",{className:"num"},t),React.createElement("span",{className:"mono"},"blocked"))),React.createElement("div",{className:"seg","aria-hidden":"true"},React.createElement("i",{className:"c-done",style:{flex:e.counts?.done||0}}),React.createElement("i",{className:"c-blocked",style:{flex:t}}),React.createElement("i",{className:"c-planned",style:{flex:n||1}})),React.createElement("p",{className:"legend"},React.createElement("span",null,React.createElement("i",{className:"sw c-done"}),e.counts?.done||0," done"),React.createElement("span",null,React.createElement("i",{className:"sw c-blocked"}),t," blocked"),React.createElement("span",null,React.createElement("i",{className:"sw c-planned"}),n," open")),e.writes?React.createElement("button",{type:"button",className:"btn ghost nodrag nopan","aria-describedby":e.canEdit?void 0:"editing-paused","aria-disabled":e.canEdit?void 0:!0,title:e.canEdit?void 0:"Reconnect to edit",onClick:(a)=>{if(a.stopPropagation(),e.canEdit)e.onEdit(e)}},"Edit"):null,React.createElement(Ne,{className:"tree-handle",type:"source",position:xe.Right,isConnectable:!1,tabIndex:-1}))}function Ot({data:e}){return React.createElement("div",{role:"button",tabIndex:0,"aria-label":e.title,"data-record-id":e.id,"data-kind":e.kind,"data-health":e.health,"data-status":e.status,className:`node-card panel health-${e.health}${e.status==="blocked"?" is-blocked":""}${e.color?" has-color":""}`,style:Rn(e),onPointerDown:(t)=>{if(!e.canEdit||!matchMedia("(max-width: 375px)").matches||t.target.closest("button"))return;t.stopPropagation(),e.onEdit?.(e)},onKeyDown:(t)=>{if(t.key==="Enter"){if(t.preventDefault(),e.canEdit)e.onEdit(e)}if(t.key.toLowerCase()==="h"&&!t.metaKey&&!t.ctrlKey&&!t.altKey)t.preventDefault(),e.onHide?.(e.id)},...Je(e)},React.createElement(Ne,{className:"nodrag",type:"target",position:xe.Left,isConnectable:e.kind==="task",tabIndex:-1}),React.createElement("span",{className:"card-top"},React.createElement("span",{className:`pill s-${e.status}`},String(e.status||"").replaceAll("_"," ")),React.createElement("span",{className:"card-tools"},e.kind==="initiative"?React.createElement(Be,{data:e,what:"a sub-project or task"}):e.kind==="task"?React.createElement(Be,{data:e,what:"a sub-task"}):null,e.tree?React.createElement(Xe,{data:e,label:"cards"}):null)),React.createElement("span",{className:"t"},e.title),e.writes?React.createElement("button",{type:"button",className:"btn ghost nodrag nopan","aria-describedby":e.canEdit?void 0:"editing-paused","aria-disabled":e.canEdit?void 0:!0,title:e.canEdit?void 0:"Reconnect to edit",onClick:(t)=>{if(t.stopPropagation(),e.canEdit)e.onEdit(e)}},"Edit"):null,React.createElement(Ne,{className:"nodrag",type:"source",position:xe.Right,isConnectable:e.kind==="task",tabIndex:-1}))}function Mt({data:e}){return React.createElement("div",{role:"button",tabIndex:0,"aria-label":e.title,"data-record-id":e.id,"data-kind":"task","data-status":e.status,className:`mini-card panel health-${e.health}${e.status==="blocked"?" is-blocked":""}`,onKeyDown:(t)=>{if(t.key==="Enter"){if(t.preventDefault(),e.canEdit)e.onEdit(e)}},...Je(e)},React.createElement(Ne,{className:"tree-handle",type:"target",position:xe.Left,isConnectable:!1,tabIndex:-1}),React.createElement("i",{className:`dot s-${e.status}`,"aria-hidden":"true"}),React.createElement("span",{className:"t"},e.title),React.createElement("span",{className:"sr"},", ",String(e.status||"").replaceAll("_"," ")),React.createElement("span",{className:"card-tools"},React.createElement(Be,{data:e,what:"a sub-task"}),React.createElement(Xe,{data:e,label:"sub-tasks"})),React.createElement(Ne,{className:"tree-handle",type:"source",position:xe.Right,isConnectable:!1,tabIndex:-1}))}function Ln(e){if(!e)return"";if(e.counts)return`${e.counts.initiatives} projects, ${e.counts.tasks} tasks, ${e.counts.blocked} blocked`;if(e.progress)return`${e.progress.done} of ${e.progress.total} tasks done`;if(e.kind==="task")return e.childCount?`${e.childCount} ${e.childCount===1?"sub-task":"sub-tasks"}`:"No sub-tasks";return e.kind||""}function Pt({record:e}){return React.createElement("aside",{className:"hover-slot panel",role:"tooltip","aria-label":e?e.title:"Card details"},e?React.createElement(React.Fragment,null,React.createElement("p",{className:"mono"},{venture:"venture",initiative:"project",task:"task"}[e.kind]||e.kind),React.createElement("h4",{title:e.title},e.title),React.createElement("dl",null,React.createElement("div",null,React.createElement("dt",null,"Next"),React.createElement("dd",null,e.next_milestone||e.next_step||"None")),React.createElement("div",null,React.createElement("dt",null,"Counts"),React.createElement("dd",null,Ln(e))),React.createElement("div",null,React.createElement("dt",null,"Activity"),React.createElement("dd",null,Ie(e.last_activity_at))))):React.createElement("p",{className:"mono"},"Hover or focus a card. Its details stay in this strip."))}var Te={width:420,height:220},Qe={width:260,height:140},et={width:250,height:58},tt=70,Rt=18,In=10,De=48,Fn=(e)=>{let t=[],n=(a)=>a.children.forEach((i)=>{if(i.type==="task")t.push(i);n(i)});return n(e),{done:t.filter((a)=>a.status==="done").length,total:t.length}};function nt(e,t,n,a,i,r,l,h){let y=n,p=t;for(let c of e){if(c.type==="task"){let m=r.has(c.id),w=`tree-${c.id}`;l.push({id:w,type:"mini",draggable:!1,data:{...fe(c,"task"),tree:!0,root:a.id,offset:{x:t,y},open:m}}),h.push({id:`tree-edge-${i}-${c.id}`,source:i,target:w,data:{kind:"parent",blocking:!1}}),p=Math.max(p,t+et.width);let S=et.height;if(m&&c.children.length){let u=nt(c.children,t+et.width+tt,y,a,w,r,l,h);S=Math.max(S,u.height),p=Math.max(p,u.right)}y+=S+In;continue}let b=r.has(c.id),k=`tree-${c.id}`;l.push({id:k,type:"card",draggable:!1,data:{...fe({...c,progress:Fn(c)},"initiative"),tree:!0,root:a.id,offset:{x:t,y},open:b}}),h.push({id:`tree-edge-${i}-${c.id}`,source:i,target:k,data:{kind:"parent",blocking:!1}}),p=Math.max(p,t+Qe.width);let _=Qe.height;if(b&&c.children.length){let m=nt(c.children,t+Qe.width+tt,y,a,k,r,l,h);_=Math.max(_,m.height),p=Math.max(p,m.right)}y+=_+Rt}return{height:Math.max(0,y-n-Rt),right:p}}function Bn(e,t){let n=[],a=[],i=nt(e.children,Te.width+tt,0,e,e.id,t,n,a);return{nodes:n,edges:a,width:Math.max(Te.width,i.right),height:Math.max(Te.height,i.height)}}function jn(e,t){return e.x<t.x+t.width+De&&t.x<e.x+e.width+De&&e.y<t.y+t.height+De&&t.y<e.y+e.height+De}function Lt(e,t,n){let a=Object.fromEntries(t.map((c)=>[c.id,c])),i={};for(let c of e){let b=a[c.id];i[c.id]=b&&n.has(c.id)&&b.children.length?Bn(b,n):{nodes:[],edges:[],width:Te.width,height:Te.height}}if(!Object.values(i).some((c)=>c.nodes.length))return{nodes:e,edges:[]};let r=[...e].sort((c,b)=>c.position.x-b.position.x||c.position.y-b.position.y),l=[],h={};for(let c of r){let b=i[c.id],k={x:c.position.x,y:c.position.y,width:b.width,height:b.height};for(let _=0;_<200;_+=1){let m=l.find((w)=>jn(k,w));if(!m)break;k.x=m.x+m.width+De+1}l.push(k),h[c.id]={x:k.x,y:k.y}}let y=[],p=[];for(let c of e){let b=h[c.id];y.push({...c,position:b,data:{...c.data,open:n.has(c.id)}});for(let k of i[c.id].nodes)y.push({...k,position:{x:b.x+k.data.offset.x,y:b.y+k.data.offset.y}});p.push(...i[c.id].edges)}return{nodes:y,edges:p}}var ot=window.dagre;var Ce={venture:{width:420,height:220},card:{width:260,height:120}};function Se(e){let t=Math.round((e?.x||0)*100)/100,n=Math.round((e?.y||0)*100)/100;return{x:Number.isFinite(t)?Math.max(-1e6,Math.min(1e6,t)):0,y:Number.isFinite(n)?Math.max(-1e6,Math.min(1e6,n)):0}}function Ft(e={}){let t=Se(e),n=Math.round((e.zoom??1)*100)/100;return{...t,zoom:Number.isFinite(n)?Math.min(4,Math.max(0.1,n)):1}}function It(e){let t=e.some((n)=>n.type==="venture")?3:4;return e.map((n,a)=>{let i=Ce[n.type]||Ce.card;return Se({x:a%t*(i.width+48),y:Math.floor(a/t)*(i.height+40)})})}function Bt(e,t=[],n={}){let a=e.filter((r)=>!n[r.id]),i={};if(a.length){let r=new ot.graphlib.Graph;r.setDefaultEdgeLabel(()=>({})),r.setGraph({rankdir:"LR",nodesep:48,ranksep:140,marginx:24,marginy:24});let l=new Set(a.map((y)=>y.id));if(!t.some((y)=>l.has(y.source)&&l.has(y.target)))It(a).forEach((y,p)=>{i[a[p].id]=y});else{for(let p of a)r.setNode(p.id,{...Ce[p.type]||Ce.card});for(let p of t)if(l.has(p.source)&&l.has(p.target))r.setEdge(p.source,p.target);if(ot.layout(r),a.forEach((p)=>{let c=Ce[p.type]||Ce.card,b=r.node(p.id);i[p.id]=Se({x:b.x-c.width/2,y:b.y-c.height/2})}),new Set(Object.values(i).map((p)=>`${p.x},${p.y}`)).size!==a.length)It(a).forEach((p,c)=>{i[a[c].id]=p})}}return e.map((r)=>({...r,position:n[r.id]?Se(n[r.id]):i[r.id]}))}var Kn={venture:At,card:Ot,mini:Mt},Yn={top:"24px",left:"24px",right:"210px",bottom:"150px"};function st(e){document.querySelector('[data-testid="command-canvas"]')?.style.setProperty("--canvas-zoom",String(e||1))}function at(e){let t=matchMedia("(prefers-reduced-motion: reduce)").matches,n=matchMedia("(max-width: 375px)").matches,a=n?{top:"12px",left:"12px",right:"12px",bottom:"12px"}:Yn;e.fitView({duration:t?0:250,padding:a,minZoom:n?0.5:0.1,maxZoom:n?1:0.9}),st(e.getViewport().zoom)}function zn(e){let t=Boolean(e.data?.blocking),n=e.data?.kind==="parent";return{...e,type:"smoothstep",style:{stroke:t?"var(--red)":n?"var(--slate)":"var(--cyan)",strokeWidth:t?2.5:2,strokeDasharray:n?void 0:"6 6"},labelStyle:{fill:"var(--red)",fontWeight:600},labelBgStyle:{fill:"var(--panel)",fillOpacity:0.92},labelBgPadding:[4,2],labelBgBorderRadius:4}}function Un(e,t){return{...e,data:{...e.data,writes:t.current.writes,canEdit:t.current.canEdit,onOpen:(n)=>t.current.onOpen(n),onHide:e.data?.tree?void 0:(n)=>t.current.onHide?.(n),onToggle:(n)=>t.current.onToggle?.(n),onAdd:t.current.onAdd?(n)=>t.current.onAdd(n):void 0,onEdit:(n)=>t.current.canEdit&&t.current.onEdit(n),onHover:(n,a)=>t.current.onHover(n,a),onClear:()=>t.current.onClear()}}}function Hn({model:e,layout:t,writes:n,canEdit:a,onLayout:i,onOpen:r,onEdit:l,onHover:h,onClear:y,onHide:p,onLink:c,onToggle:b,onAdd:k,fitSignal:_,onPausedMove:m}){let w=Nt(),S=F(null),u=F({});u.current={onOpen:r,onEdit:l,onHover:h,onClear:y,onHide:p,onToggle:b,onAdd:k,writes:n,canEdit:a};let L=F(null),O=F(0),[I,T,ee]=wt([]),[M,Z,te]=kt([]),ne=vt(),X=F(!1),se=F(0);K(()=>{let x=Bt(e.nodes,e.edges,t.positions||{}),C=[];if(e.tree){let B=Lt(x,e.tree.ventures,e.tree.expanded);x=B.nodes,C=B.edges}let R=x.map((B)=>Un(B,u));T((B)=>{let Y=Object.fromEntries(B.map((W)=>[W.id,W]));return R.map((W)=>Y[W.id]?{...W,measured:Y[W.id].measured,position:L.current===W.id?Y[W.id].position:W.position}:W)}),Z([...e.edges,...C].map(zn))},[e,t.positions,n,a,T,Z]),K(()=>()=>clearTimeout(O.current),[]),K(()=>{if(!ne||!I.length||X.current)return;let x=!1;return document.fonts.ready.then(()=>{if(x||X.current)return;X.current=!0,at(w)}),()=>{x=!0}},[ne,I.length,w]),K(()=>{if(!_||se.current===_||I.length!==e.nodes.length)return;se.current=_;let x=requestAnimationFrame(()=>at(w));return()=>cancelAnimationFrame(x)},[_,I.length,e.nodes.length,w]),K(()=>{let x=()=>{if(X.current)at(w)};return window.addEventListener("resize",x),()=>window.removeEventListener("resize",x)},[w]),K(()=>{let x=document.querySelector('[data-testid="command-canvas"]');if(!x)return;let C=()=>x.querySelectorAll(".react-flow__attribution, .react-flow__attribution a").forEach((B)=>{B.tabIndex=-1});C();let R=new MutationObserver(C);return R.observe(x,{childList:!0,subtree:!0}),()=>R.disconnect()},[]);function v(x){if(!x.isPrimary)return;let C=x.target.closest("[data-record-id]"),R=x.target.closest("button, .react-flow__handle");S.current=n&&!a&&!x.button&&C&&!R?x.nativeEvent:null}function P(x){let C=S.current;if(!C||a||x.pointerId!==C.pointerId||x.buttons!==1)return;if(C.clientX===x.clientX&&C.clientY===x.clientY)return;S.current=null,m()}function U(x,C){let R=x.filter((B)=>!B.data?.tree);if(!R.length&&!C)return;i(R.map((B)=>({id:B.id,position:B.position})),Ft(C||w.getViewport()))}function Q(x){if(x.type!=="venture")return;T((C)=>C.map((R)=>R.data?.root===x.id&&R.data?.offset?{...R,position:{x:x.position.x+R.data.offset.x,y:x.position.y+R.data.offset.y}}:R))}function oe(x,C){if(x.target.closest("button, .react-flow__handle"))return;if(matchMedia("(max-width: 375px)").matches&&C.type==="card")return;let R=C.data;if(clearTimeout(O.current),C.type==="venture"){O.current=setTimeout(()=>{if(a)u.current.onEdit(R)},240);return}if(a)u.current.onEdit(R)}function ue(x,C){if(x.target.closest("button, .react-flow__handle"))return;if(clearTimeout(O.current),C.type==="venture")u.current.onOpen(C.id);else if(C.data?.tree&&C.data.root)u.current.onOpen(C.data.root)}function ie(x,C,R){let B=document.querySelector(".react-flow")?.getBoundingClientRect(),Y={x:x.clientX,y:x.clientY};if(B&&Dt(Y,B))p?.(C.id);else U(R)}return React.createElement(bt,{nodes:I,edges:M,onNodesChange:ee,onEdgesChange:te,nodeTypes:Kn,onPointerDownCapture:v,onPointerMoveCapture:P,onPointerCancelCapture:()=>{S.current=null},onPointerUpCapture:()=>{S.current=null},onNodeDragStart:(x,C)=>{L.current=C.id,clearTimeout(O.current)},onNodeDrag:(x,C)=>Q(C),onNodeDragStop:(x,C,R)=>{L.current=null,Q(C),ie(x,C,R)},onNodeClick:oe,onNodeDoubleClick:ue,zoomOnDoubleClick:!1,onMove:(x,C)=>st(C.zoom),onMoveEnd:(x,C)=>{st(C.zoom),U([],C)},minZoom:matchMedia("(max-width: 375px)").matches?0.5:0.1,maxZoom:4,nodesDraggable:a&&!matchMedia("(max-width: 375px)").matches,nodesConnectable:!0,panOnScroll:!0,fitView:!1,nodesFocusable:!1,edgesFocusable:!1,tabIndex:-1,onConnect:(x)=>c?.(x),colorMode:window.chassisTheme()==="light"?"light":"dark",proOptions:{hideAttribution:!1}},React.createElement(ft,{gap:48,color:"var(--line)"}),React.createElement(ht,{showInteractive:!1}),React.createElement(gt,{pannable:!0,zoomable:!0,style:{width:180,height:120},position:"bottom-right"}))}function jt(e){return React.createElement("div",{className:"flow-wrap","data-testid":"command-canvas","data-task-count":e.model.nodes.filter((t)=>t.data?.kind==="task").length},React.createElement(yt,null,React.createElement(Hn,{key:e.model.view,...e,onHover:e.onHover,onClear:e.onClear})))}var it=["zoom into <venture>","show only blocked","show all","clear all but active","fit","back"];function Kt(e){return String(e||"").trim().toLowerCase().replace(/[.]/g,"").replace(/\s+/g," ")}function Vn(e,t){let n=Kt(t);if(!e||!n)return 0;if(n===e)return 100;if(n.startsWith(e))return 90;if(n.split(" ").some((a)=>a.startsWith(e)))return 80;if(e.length>=4&&n.includes(e))return 70;return 0}function qn(e,t=[]){let n=t.map((a)=>({...a,score:Vn(e,a.title)})).filter((a)=>a.score>0).sort((a,i)=>i.score-a.score||a.title.localeCompare(i.title));if(!n.length||n[1]&&n[0].score===n[1].score)return null;return{id:n[0].id,title:n[0].title}}function Yt(e,t=[]){let n=Kt(e);if(n==="fit")return{command:"fit"};if(n==="back")return{command:"back"};if(n==="show all")return{command:"show-all"};if(n==="show only blocked")return{command:"only-blocked"};if(n==="clear all but active")return{command:"only-active"};let a=/^zoom into (.+)$/.exec(n);if(a){let i=qn(a[1],t);if(i)return{command:"zoom",id:i.id,title:i.title}}return{command:"unknown",supported:it}}function Gn(e){if((e.data?.kind||e.type)==="venture")return(e.data?.counts?.blocked||0)>0;return e.data?.status==="blocked"}function Wn(e){if((e.data?.kind||e.type)==="venture"){let t=e.data?.counts||{};return(t.tasks||0)-(t.done||0)>0}return e.data?.status==="in_progress"||e.data?.status==="blocked"}function zt(e,t=[],n="show-all"){let a=n==="only-blocked"?Gn:n==="only-active"?Wn:null;if(!a)return{nodes:e,edges:t};let i=e.filter(a),r=new Set(i.map((l)=>l.id));return{nodes:i,edges:t.filter((l)=>r.has(l.source)&&r.has(l.target))}}function Ut({open:e,ventures:t,onClose:n,onRun:a}){let[i,r]=N(""),[l,h]=N("");if(K(()=>{if(e)r(""),h("")},[e]),!e)return null;function y(p){p.preventDefault();let c=Yt(i,t);if(c.command==="unknown")h(c.supported.join(", "));else a(c),n()}return React.createElement(React.Fragment,null,React.createElement("div",{className:"scrim on",onClick:n}),React.createElement("form",{className:"command panel",role:"dialog","aria-label":"Command",onSubmit:y},React.createElement("label",{className:"sr",htmlFor:"command-input"},"Command"),React.createElement("input",{id:"command-input",autoFocus:!0,value:i,onChange:(p)=>r(p.target.value),placeholder:"zoom into Ridgeview HOA"}),React.createElement("p",{role:"status"},l?`Supported: ${l}`:it.join(", ")),React.createElement("button",{className:"btn",type:"submit"},"Run")))}var Zn=["planned","in_progress","blocked","done"],_e={venture:"Venture",initiative:"Project",task:"Task"};function Ee(e,t){if(e==="initiative")return[...t.venture.map((n)=>({...n,group:"Ventures"})),...t.initiative.map((n)=>({...n,group:"Projects"}))];if(e==="task")return[...t.initiative.map((n)=>({...n,group:"Projects"})),...(t.task||[]).map((n)=>({...n,group:"Tasks (as a sub-task)"}))];return[]}function rt({id:e,value:t,choices:n,disabled:a,onChange:i}){let r=[...new Set(n.map((l)=>l.group))];return React.createElement("select",{id:e,name:"parent",value:t,disabled:a,onChange:(l)=>i(l.target.value)},r.map((l)=>React.createElement("optgroup",{key:l,label:l},n.filter((h)=>h.group===l).map((h)=>React.createElement("option",{key:h.id,value:h.id},h.label)))))}function je(e){return String(e||"").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,40).replace(/-+$/,"")||"card"}function Ht({options:e,defaults:t,onClose:n,onCreate:a}){let i=F(null),[r,l]=N({type:t.type,parent:t.parent||"",title:"",status:"planned",next_step:"",blocker_reason:"",due_at:""}),[h,y]=N(!1),[p,c]=N("");K(()=>{i.current?.focus()},[]);let b=t.lock||null,k=t.kinds||["venture","initiative","task"],_=Ee(r.type,e);function m(u,L){l((O)=>{let I={...O,[u]:L};if(u==="type"){let T=Ee(L,e);I.parent=b?b.id:T.some((ee)=>ee.id===O.parent)?O.parent:L===t.type&&t.parent||T[0]?.id||""}return I})}async function w(u){if(u.preventDefault(),h)return;if(!r.title.trim()){c("Give the card a title.");return}if(r.type!=="venture"&&!r.parent){c(`Pick where this ${_e[r.type].toLowerCase()} goes.`);return}if(r.type==="task"&&r.status==="blocked"&&!r.blocker_reason.trim()){c("Add a blocker reason when a task is blocked.");return}if(r.type==="task"&&r.due_at&&!/^\d{4}-\d{2}-\d{2}$/.test(r.due_at)){c("Write the due date as YYYY-MM-DD.");return}y(!0),c("");try{await a(r)}catch(L){c(L?.message||"The card was not saved. Try again."),y(!1)}}let S=r.type==="task";return React.createElement(React.Fragment,null,React.createElement("div",{className:"scrim on",onClick:()=>{if(!h)n()}}),React.createElement("form",{className:"drawer on editor-form",role:"dialog","aria-label":"Add a card",onSubmit:w},React.createElement("header",null,React.createElement("h2",null,b?`Add under ${b.title}`:"Add a card"),React.createElement("button",{type:"button",className:"x","aria-label":"Close",onClick:()=>{if(!h)n()}},"×")),React.createElement("div",{className:"body"},k.length>1?React.createElement("label",null,"Kind",React.createElement("select",{id:"new-type",name:"type",value:r.type,disabled:h,onChange:(u)=>m("type",u.target.value)},k.map((u)=>React.createElement("option",{key:u,value:u,disabled:u!=="venture"&&!Ee(u,e).length},b&&u==="initiative"&&b.kind==="initiative"?"Sub-project":_e[u])))):React.createElement("p",{className:"drawer-kind mono"},"New ",b?.kind==="task"?"sub-task":_e[r.type].toLowerCase()),r.type==="venture"?null:b?React.createElement("p",{className:"drawer-under"},"Under ",React.createElement("b",null,b.title)):React.createElement("label",null,"Goes under",React.createElement(rt,{id:"new-parent",value:r.parent,choices:_,disabled:h,onChange:(u)=>m("parent",u)})),React.createElement("label",null,"Title",React.createElement("input",{id:"new-title",name:"title",ref:i,value:r.title,readOnly:h,onChange:(u)=>m("title",u.target.value),required:!0,autoComplete:"off"})),React.createElement("label",null,"Status",React.createElement("select",{id:"new-status",name:"status",value:r.status,disabled:h,onChange:(u)=>m("status",u.target.value)},Zn.map((u)=>React.createElement("option",{key:u,value:u},u.replaceAll("_"," "))))),React.createElement("label",null,"Next step",React.createElement("input",{id:"new-next",name:"next_step",value:r.next_step,readOnly:h,onChange:(u)=>m("next_step",u.target.value),autoComplete:"off"})),S?React.createElement("label",null,"Blocker reason",React.createElement("input",{id:"new-blocker",name:"blocker_reason",value:r.blocker_reason,readOnly:h,onChange:(u)=>m("blocker_reason",u.target.value),autoComplete:"off"})):null,S?React.createElement("label",null,"Due date",React.createElement("input",{id:"new-due",name:"due_at",value:r.due_at,readOnly:h,placeholder:"YYYY-MM-DD",onChange:(u)=>m("due_at",u.target.value),autoComplete:"off"})):null,p?React.createElement("p",{role:"alert"},p):null,React.createElement("button",{className:"btn",type:"submit",disabled:h||void 0},h?"Adding...":"Add card"))))}var Jn=["planned","in_progress","blocked","done"],Xn=["#1F3A68","#BB2532","#0F7C86","#2E7D4F","#B7791F","#6B46C1","#5A6472"];function Vt({items:e,open:t,flip:n,onOpen:a,depth:i}){let r=(l)=>React.createElement("span",{className:`pill s-${l}`},String(l||"").replaceAll("_"," "));return React.createElement("ul",{className:i?"outline-sub":void 0},e.map((l)=>{let h=l.children||[],y=t.has(l.id);return React.createElement("li",{key:l.id},React.createElement("div",{className:"outline-row"},l.type==="task"&&!h.length?React.createElement("i",{className:`dot s-${l.status}`,"aria-hidden":"true"}):React.createElement("button",{type:"button",className:"outline-flip","aria-expanded":y,disabled:!h.length,"aria-label":`${y?"Hide":"Show"} ${h.length} cards under ${l.title}`,onClick:()=>n(l.id)},h.length?y?"▾":"▸":"·"),l.type==="initiative"&&l.color?React.createElement("i",{className:"swatch-dot",style:{background:l.color},"aria-hidden":"true"}):null,React.createElement("button",{type:"button",className:"outline-open",onClick:()=>a(l.id)},l.title),l.type==="initiative"||h.length?React.createElement("span",{className:"mono outline-count"},l.done,"/",l.total):null,r(l.status)),h.length&&y?React.createElement(Vt,{items:h,open:t,flip:n,onOpen:a,depth:i+1}):null)}))}function Qn({kind:e,items:t,onOpen:n}){let[a,i]=N(()=>new Set);if(!t)return null;let r=e==="venture"?"Projects":e==="task"?"Sub-tasks":"Inside this project";function l(h){i((y)=>{let p=new Set(y);if(p.has(h))p.delete(h);else p.add(h);return p})}return React.createElement("section",{className:"outline","aria-label":r},React.createElement("h3",{className:"mono"},r," ",React.createElement("span",null,t.length)),!t.length?React.createElement("p",{className:"outline-empty"},"None yet. Use the + on the card to add one."):React.createElement(Vt,{items:t,open:a,flip:l,onOpen:n,depth:0}))}function qt({record:e,comments:t,outline:n,onOpenChild:a,onDelete:i,belowCount:r={projects:0,tasks:0},options:l,excluded:h=[],childTypes:y=[],message:p,canEdit:c=!0,conflict:b,bindClose:k,onClose:_,onUseLatest:m,onSave:w}){let S=F(null),u=F(!1),L=F(null),O=F(null),I=F(null),[T,ee]=N({title:e.title,status:e.status,next_step:e.next_step,blocker_reason:e.blocker_reason,due_at:e.due_at,type:e.kind,parent:e.parent||"",notes:e.notes||"",color:e.color||""}),[M,Z]=N(!1),[te,ne]=N(!1),[X,se]=N(!1),[v,P]=N(!1),[U,Q]=N(""),oe=T.type==="task",ue=T.type!==e.kind,ie=new Set(h),x=l?Ee(T.type,l).filter((g)=>!ie.has(g.id)):[],C={venture:y.includes("task")?"move its tasks first":"",initiative:"",task:y.includes("initiative")?"move its projects first":""};K(()=>{S.current?.focus()},[]),K(()=>{if(b)L.current?.focus()},[b]),K(()=>{if(te)O.current?.focus()},[te]);let R=["title","status","next_step","blocker_reason","due_at","notes","color"].some((g)=>(T[g]||"")!==(e[g]||""));function B(){if(u.current)return;if(te){ne(!1),I.current?.focus();return}if(!(b&&R))return _();I.current=document.activeElement,ne(!0)}K(()=>{k?.(B)});function Y(g,ae){ee((be)=>{let Ae={...be,[g]:ae};if(g==="type"){let Oe=l?Ee(ae,l).filter((H)=>!ie.has(H.id)):[];Ae.parent=ae===e.kind?e.parent||"":Oe.some((H)=>H.id===be.parent)?be.parent:""}return Ae})}function W(g){if(u.current)return;g()}async function he(g){if(u.current||!c)return;u.current=!0,Z(!0);try{await w(g)}finally{u.current=!1,Z(!1)}}function ze(g){if(g.preventDefault(),te||b)return;let ae=new FormData(g.currentTarget),be={title:String(ae.get("title")??""),status:String(ae.get("status")??""),next_step:String(ae.get("next_step")??""),blocker_reason:String(ae.get("blocker_reason")??""),due_at:String(ae.get("due_at")??""),notes:String(ae.get("notes")??""),type:T.type,parent:T.parent,color:T.color};he(be)}let ve=c?void 0:!0,ge=c?void 0:"editing-paused",we=c?void 0:"Reconnect to edit";return React.createElement(React.Fragment,null,React.createElement("div",{className:"scrim on",onClick:B}),React.createElement("form",{className:"drawer on editor-form",role:"dialog","aria-label":`Edit ${e.title}`,onSubmit:ze},React.createElement("header",null,React.createElement("h2",{title:e.title},"Edit ",e.title),React.createElement("button",{type:"button",className:"x","aria-label":"Close editor",onClick:B},"×")),React.createElement("div",{className:"body"},b?React.createElement("section",{className:"conflict",role:"alert"},React.createElement("h3",{ref:L,tabIndex:-1},"Your edit was not saved"),React.createElement("p",null,"This card changed while you were editing."),b.latest?b.rows.map((g)=>React.createElement("p",{key:g.key},"Latest: ",g.latest," Yours: ",g.yours)):React.createElement("p",null,"Couldn't load the latest version"),b.latest?React.createElement("button",{type:"button",className:"btn","aria-describedby":ge,"aria-disabled":ve,title:we,onClick:()=>he(T)},"Keep mine and save again"):null,React.createElement("button",{type:"button",className:"btn ghost",onClick:()=>W(m)},"Use latest")):null,te?React.createElement("div",{role:"alertdialog","aria-label":"Discard your changes?"},React.createElement("p",null,"Discard your changes?"),React.createElement("button",{type:"button",className:"btn",onClick:()=>W(_)},"Discard"),React.createElement("button",{type:"button",className:"btn ghost",ref:O,onClick:B},"Keep editing")):null,React.createElement("label",null,"Kind",React.createElement("select",{id:"edit-kind",name:"type",value:T.type,disabled:M,onChange:(g)=>Y("type",g.target.value)},["venture","initiative","task"].map((g)=>React.createElement("option",{key:g,value:g,disabled:g!==e.kind&&Boolean(C[g])},_e[g],g!==e.kind&&C[g]?` (${C[g]})`:"")))),ue&&T.type!=="venture"?React.createElement("label",null,"Goes under",x.length?React.createElement(rt,{id:"edit-parent",value:T.parent,disabled:M,choices:T.parent?x:[{id:"",label:"Pick one",group:"Choose"},...x],onChange:(g)=>Y("parent",g)}):React.createElement("span",{className:"field-note"},"There is nowhere for a ",_e[T.type].toLowerCase()," to go yet.")):null,React.createElement("label",null,"Title",React.createElement("input",{id:"edit-title",name:"title",ref:S,value:T.title,readOnly:M,onChange:(g)=>Y("title",g.target.value),required:!0,autoComplete:"off"})),React.createElement("label",null,"Status",React.createElement("select",{name:"status",value:T.status,disabled:M,onChange:(g)=>Y("status",g.target.value)},Jn.map((g)=>React.createElement("option",{key:g,value:g},g.replaceAll("_"," "))))),React.createElement("label",null,"Next step",React.createElement("input",{name:"next_step",value:T.next_step,readOnly:M,onChange:(g)=>Y("next_step",g.target.value),autoComplete:"off",onKeyDown:(g)=>{if(g.key==="Enter"){if(g.preventDefault(),c&&!M&&!b)g.currentTarget.form?.requestSubmit()}}})),oe?React.createElement("label",null,"Blocker reason",React.createElement("input",{name:"blocker_reason",value:T.blocker_reason,readOnly:M,onChange:(g)=>Y("blocker_reason",g.target.value),autoComplete:"off"})):null,oe?React.createElement("label",null,"Due date",React.createElement("input",{name:"due_at",value:T.due_at,readOnly:M,placeholder:"YYYY-MM-DD",onChange:(g)=>Y("due_at",g.target.value),autoComplete:"off"})):null,React.createElement("label",null,"Notes",React.createElement("textarea",{id:"edit-notes",name:"notes",rows:4,value:T.notes,readOnly:M,onChange:(g)=>Y("notes",g.target.value)})),T.type==="initiative"?React.createElement("fieldset",{className:"colors"},React.createElement("legend",null,"Card color"),React.createElement("div",{className:"swatches"},React.createElement("button",{type:"button",className:`swatch none${!T.color?" on":""}`,"aria-pressed":!T.color,onClick:()=>Y("color","")},"Default"),Xn.map((g)=>React.createElement("button",{key:g,type:"button",className:`swatch${T.color.toLowerCase()===g.toLowerCase()?" on":""}`,"aria-pressed":T.color.toLowerCase()===g.toLowerCase(),"aria-label":`Color ${g}`,style:{background:g},onClick:()=>Y("color",g)})),React.createElement("label",{className:"swatch custom",title:"Pick any color"},React.createElement("span",{className:"sr"},"Custom color"),React.createElement("input",{type:"color",value:T.color||"#1f3a68",disabled:M,onChange:(g)=>Y("color",g.target.value)})))):null,p?React.createElement("p",{role:"alert"},p):null,React.createElement("button",{className:"btn",type:"submit",disabled:M||void 0,"aria-describedby":ge,"aria-disabled":ve,title:we},M?"Saving...":"Save"),t||null,i?React.createElement("div",{className:"danger-zone"},!X?React.createElement("button",{type:"button",className:"btn ghost danger",disabled:M||v||void 0,onClick:()=>{Q(""),se(!0)}},"Delete card"):React.createElement("div",{role:"alertdialog","aria-label":`Delete ${e.title}?`,className:"confirm-delete"},React.createElement("p",null,"Delete ",React.createElement("b",null,e.title),r.projects||r.tasks?React.createElement(React.Fragment,null," and everything under it: ",[r.projects?`${r.projects} ${r.projects===1?"project":"projects"}`:"",r.tasks?`${r.tasks} ${r.tasks===1?"task":"tasks"}`:""].filter(Boolean).join(" and ")):null,"? This can't be undone."),React.createElement("button",{type:"button",className:"btn danger-solid",disabled:v||void 0,onClick:async()=>{P(!0),Q("");try{await i(e)}catch(g){Q(g?.message||"The card was not deleted. Try again."),P(!1)}}},v?"Deleting...":"Delete"),React.createElement("button",{type:"button",className:"btn ghost",disabled:v||void 0,onClick:()=>se(!1)},"Keep it")),U?React.createElement("p",{role:"alert"},U):null):null,React.createElement(Qn,{kind:e.kind,items:n,onOpen:(g)=>W(()=>a?.(g))}))))}var eo=new Set(["venture","initiative","task"]);function to(){return new Intl.DateTimeFormat("en-CA",{timeZone:"America/Phoenix"}).format(new Date)}function Ke(e){let t=String(e||"").slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(t))return null;return Date.UTC(+t.slice(0,4),+t.slice(5,7)-1,+t.slice(8,10))/86400000}function no(e){let t=new Date(e);if(Number.isNaN(t.getTime()))return null;return Ke(new Intl.DateTimeFormat("en-CA",{timeZone:"America/Phoenix"}).format(t))}var J=(e,...t)=>({color:e,reasons:[...new Set(t)]});function oo(e,t){let n=Ke(e.due_at),a=e.updated_at?no(e.updated_at):null;if(e.status==="done")return J("green","done");if(e.status==="blocked")return J("red","blocked");if(n!=null&&n<t)return J("red","overdue");if(n!=null&&n-t<=3)return J("yellow","due_soon");if(a!=null&&t-a>14)return J("yellow","stale");if(n==null&&a==null)return J("unknown","no_signal");return J("green","on_track")}function ao(e,t,n,a){if(e.type==="task"){let c=oo(e,n);if((e.depends_on||[]).some((b)=>a[b]&&a[b].status!=="done"))c.reasons.push("waiting_on");return c}let i=Ke(e.milestone_due_at),r=i==null?null:i-n;if(r!=null&&r<0&&e.status!=="done")return J("red","milestone_overdue");let l=t.filter((c)=>c.status!=="done"),h=l.map((c)=>c.health).filter((c)=>c.color!=="unknown"),y={green:0,yellow:1,red:2},p;if(h.length){let c=h.map((b)=>b.color).sort((b,k)=>y[k]-y[b])[0];p=J(c,...h.filter((b)=>b.color===c).flatMap((b)=>b.reasons))}else if(l.length)p=J("unknown","no_signal");else if(t.length)p=J("green","done");else if(i!=null)p=J("green",e.status==="done"?"done":"on_track");else p=J("unknown","no_signal");if(r!=null&&r>=0&&r<=7){let c=["yellow","red"].includes(p.color)?p.reasons:[];p=J(p.color==="red"?"red":"yellow","milestone_soon",...c)}return p}var so={initiative:new Set(["venture","initiative"]),task:new Set(["initiative","task"])};function io(e,t){return Boolean(so[e]?.has(t))}function ro(e){return(e||[]).filter((t)=>t&&eo.has(t.type)&&t.sensitivity!=="restricted"&&t.id)}function Gt(e){let t=ro(e),n=Ke(to()),a=Object.fromEntries(t.map((m)=>[m.id,m])),i={};for(let m of t)if(m.parent&&m.parent!==m.id&&a[m.parent]&&io(m.type,a[m.parent].type))(i[m.parent]||=[]).push(m);let r=(m,w)=>String(m.title||"").localeCompare(String(w.title||"")),l={},h=new Set;function y(m){if(l[m.id])return l[m.id];if(h.has(m.id))return{...m,health:J("unknown","no_signal"),children:[]};h.add(m.id);let w=(i[m.id]||[]).map(y).sort((L,O)=>(L.type===O.type?0:L.type==="initiative"?-1:1)||r(L,O)),S={...m,health:ao(m,w,n,a),children:w},u=[m.updated_at,...w.map((L)=>L.last_activity_at)].filter(Boolean).sort();return S.last_activity_at=u.at(-1)||null,l[m.id]=S,S}t.forEach(y);let p=(m)=>m.children.filter((w)=>w.type==="initiative").flatMap((w)=>[w,...p(w)]),c=(m)=>m.children.flatMap((w)=>w.type==="task"?[w,...c(w)]:c(w)),b=t.filter((m)=>m.type==="venture").map((m)=>l[m.id]).sort(r).map((m)=>{let w=p(m),S=c(m);return{...m,counts:{initiatives:w.length,tasks:S.length,done:S.filter((u)=>u.status==="done").length,blocked:S.filter((u)=>u.status==="blocked").length}}});function k(m){let w=b.find((O)=>O.id===m);if(!w)return null;let S=p(w).map((O)=>{let I=c(O);return{...O,progress:{done:I.filter((T)=>T.status==="done").length,total:I.length}}}),u=Object.fromEntries(S.map((O)=>[O.id,O.children.filter((I)=>I.type==="task")])),L=[];for(let O of c(w))for(let I of O.depends_on||[])if(a[I])L.push({from:I,to:O.id,blocking:a[I].status!=="done"});return{venture:w,initiatives:S,tasks:u,graph:{edges:L}}}function _(m){let w=String(m||"").trim().toLowerCase();if(!w)return[];return t.filter((S)=>[S.title,S.next_step,S.body,S.owner].some((u)=>String(u||"").toLowerCase().includes(w))).slice(0,25).map((S)=>({id:S.id,type:S.type,title:S.title}))}return{ventures:b,detail:k,search:_,byId:a,rich:l}}var lo=["Owner","Admin","Member"],co=/^[^\s@]+@[^\s@]+\.[^\s@]+$/,Zt={name:"",email:"",role:"Member"};function uo(e){if(!e.name.trim())return"Give the person a name.";if(e.email.trim()&&!co.test(e.email.trim()))return"That email does not look right.";return""}function Wt({start:e,label:t,busy:n,onSubmit:a,onCancel:i}){let[r,l]=N(e),[h,y]=N(""),p=F(null);K(()=>{p.current?.focus()},[]);let c=(k,_)=>l((m)=>({...m,[k]:_}));async function b(k){k.preventDefault();let _=uo(r);if(_){y(_);return}y("");try{if(await a({name:r.name.trim(),email:r.email.trim(),role:r.role.trim()||"Member"}),!e.name)l(Zt)}catch(m){y(m?.message||"That did not save. Try again.")}}return React.createElement("form",{className:"person-form",onSubmit:b},React.createElement("label",null,"Name",React.createElement("input",{ref:p,value:r.name,readOnly:n,onChange:(k)=>c("name",k.target.value),autoComplete:"off",required:!0})),React.createElement("label",null,"Email",React.createElement("input",{type:"email",value:r.email,readOnly:n,onChange:(k)=>c("email",k.target.value),autoComplete:"off"})),React.createElement("label",null,"Role",React.createElement("input",{list:"chassis-roles",value:r.role,readOnly:n,onChange:(k)=>c("role",k.target.value),autoComplete:"off"})),h?React.createElement("p",{role:"alert"},h):null,React.createElement("div",{className:"person-actions"},React.createElement("button",{className:"btn",type:"submit",disabled:n||void 0},n?"Saving...":t),i?React.createElement("button",{className:"btn ghost",type:"button",onClick:i},"Cancel"):null))}function Jt({users:e,me:t,canEdit:n,onClose:a,onAdd:i,onUpdate:r,onRemove:l,onPickMe:h}){let[y,p]=N(null),[c,b]=N(null),[k,_]=N(!1),[m,w]=N("");async function S(u){_(!0),w("");try{await u()}finally{_(!1)}}return React.createElement(React.Fragment,null,React.createElement("div",{className:"scrim on people-scrim",onClick:()=>{if(!k)a()}}),React.createElement("section",{className:"drawer on editor-form people-drawer",role:"dialog","aria-label":"People"},React.createElement("header",null,React.createElement("h2",null,"People"),React.createElement("button",{type:"button",className:"x","aria-label":"Close people",onClick:()=>{if(!k)a()}},"×")),React.createElement("div",{className:"body"},React.createElement("p",{className:"field-note"},"The people who use Chassis. Comments are signed by one of them, and typing @ in a comment lists them."),React.createElement("datalist",{id:"chassis-roles"},lo.map((u)=>React.createElement("option",{key:u,value:u}))),e.length?React.createElement("ul",{className:"people-list"},e.map((u)=>React.createElement("li",{key:u.id},y===u.id?React.createElement(Wt,{start:{name:u.name||"",email:u.email||"",role:u.role||""},label:"Save",busy:k,onCancel:()=>p(null),onSubmit:(L)=>S(async()=>{await r(u,L),p(null)})}):React.createElement("div",{className:"person-row"},React.createElement("span",{className:"avatar","aria-hidden":"true"},(u.name||"?").trim().charAt(0).toUpperCase()),React.createElement("span",{className:"person-who"},React.createElement("b",null,u.name),t===u.id?React.createElement("span",{className:"pill s-done"},"you"):null,React.createElement("small",null,[u.role,u.email].filter(Boolean).join(" · ")||"No email yet")),n?React.createElement("span",{className:"person-tools"},t!==u.id?React.createElement("button",{type:"button",className:"btn ghost small",onClick:()=>h(u.id)},"This is me"):null,React.createElement("button",{type:"button",className:"btn ghost small",onClick:()=>{b(null),p(u.id)}},"Edit"),React.createElement("button",{type:"button",className:"btn ghost small danger",onClick:()=>{p(null),b(u.id)}},"Remove")):null),c===u.id?React.createElement("div",{role:"alertdialog","aria-label":`Remove ${u.name}?`,className:"confirm-delete"},React.createElement("p",null,"Remove ",React.createElement("b",null,u.name),"? Their comments stay, signed as a removed person."),React.createElement("button",{type:"button",className:"btn danger-solid",disabled:k||void 0,onClick:()=>S(async()=>{try{await l(u),b(null)}catch(L){w(L?.message||"That did not save. Try again.")}})},"Remove"),React.createElement("button",{type:"button",className:"btn ghost",onClick:()=>b(null)},"Keep")):null))):React.createElement("p",{className:"outline-empty"},"No one yet. Add yourself first, then the people you work with."),m?React.createElement("p",{role:"alert"},m):null,n?React.createElement("section",{className:"people-add","aria-label":"Add a person"},React.createElement("h3",{className:"mono"},"Add a person"),React.createElement(Wt,{start:Zt,label:"Add person",busy:k,onSubmit:(u)=>S(()=>i(u))})):null)))}function po(e,t){let n=e.slice(0,t),a=/(^|\s)@([^@\n]{0,40})$/.exec(n);if(!a)return null;return{start:t-a[2].length-1,query:a[2]}}function mo(e,t){let n=t.toLowerCase(),a=e.filter((r)=>(r.name||"").toLowerCase().startsWith(n)),i=e.filter((r)=>!a.includes(r)&&(r.name||"").toLowerCase().includes(n));return[...a,...i].slice(0,6)}function fo(e,t,n){let a=Object.fromEntries(n.map((i)=>[i.id,i]));return[...new Set(t)].filter((i)=>a[i]&&e.includes(`@${a[i].name}`))}function ho({text:e,mentions:t,byId:n}){let a=(t||[]).map((l)=>n[l]?.name).filter(Boolean).sort((l,h)=>h.length-l.length);if(!a.length)return React.createElement("p",{className:"comment-text"},e);let i=(l)=>l.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),r=String(e).split(new RegExp(`(@(?:${a.map(i).join("|")}))`,"g"));return React.createElement("p",{className:"comment-text"},r.map((l,h)=>l.startsWith("@")&&a.includes(l.slice(1))?React.createElement("span",{key:h,className:"mention"},l):l))}function Xt({comments:e,users:t,me:n,canEdit:a,onPickMe:i,onPost:r,onDelete:l,onOpenPeople:h}){let[y,p]=N(""),[c,b]=N([]),[k,_]=N(null),[m,w]=N(!1),[S,u]=N(""),[L,O]=N(null),I=F(null),T=Object.fromEntries(t.map((v)=>[v.id,v])),ee=T[n]?n:"",M=k?mo(t,k.query):[],Z=Boolean(k&&M.length);function te(v,P){let U=po(v,P);_(U?{...U,index:0}:null)}function ne(v){let P=I.current,U=P?P.selectionStart:y.length,Q=k?k.start:U,oe=`@${v.name} `,ue=y.slice(0,Q)+oe+y.slice(U);p(ue),b((ie)=>[...ie,v.id]),_(null),requestAnimationFrame(()=>{if(P)P.focus(),P.setSelectionRange(Q+oe.length,Q+oe.length)})}async function X(){if(m||!a)return;if(!ee){u("Pick who is commenting first.");return}if(!y.trim()){u("Write something first.");return}w(!0),u("");try{await r({author:ee,text:y.trim(),mentions:fo(y,c,t)}),p(""),b([]),_(null)}catch(v){u(v?.message||"The comment was not saved. Try again.")}finally{w(!1)}}function se(v){if(Z){if(v.key==="ArrowDown"){v.preventDefault(),_((P)=>({...P,index:(P.index+1)%M.length}));return}if(v.key==="ArrowUp"){v.preventDefault(),_((P)=>({...P,index:(P.index-1+M.length)%M.length}));return}if(v.key==="Enter"||v.key==="Tab"){v.preventDefault(),ne(M[k.index]||M[0]);return}if(v.key==="Escape"){v.preventDefault(),v.stopPropagation(),_(null);return}}if(v.key==="Enter"&&(v.metaKey||v.ctrlKey))v.preventDefault(),X()}return React.createElement("section",{className:"comments","aria-label":"Comments"},React.createElement("h3",{className:"mono"},"Comments ",React.createElement("span",null,e.length)),e.length?React.createElement("ul",{className:"comment-list"},e.map((v)=>{let P=T[v.author];return React.createElement("li",{key:v.id,className:"comment"},React.createElement("div",{className:"comment-head"},React.createElement("span",{className:"avatar","aria-hidden":"true"},(P?.name||"?").charAt(0).toUpperCase()),React.createElement("b",null,P?P.name:"Removed person"),React.createElement("small",null,Ie(v.created_at)),a?L===v.id?React.createElement("span",{className:"comment-confirm"},React.createElement("button",{type:"button",className:"link danger",onClick:async()=>{O(null);try{await l(v)}catch(U){u(U?.message||"The comment was not deleted.")}}},"Delete it"),React.createElement("button",{type:"button",className:"link",onClick:()=>O(null)},"Keep")):React.createElement("button",{type:"button",className:"link","aria-label":"Delete comment",onClick:()=>O(v.id)},"Delete"):null),React.createElement(ho,{text:v.text,mentions:v.mentions,byId:T}))})):null,!t.length?React.createElement("div",{className:"comment-empty"},React.createElement("p",{className:"field-note"},"Add people first. Comments are signed by a person, and @ lists them."),a?React.createElement("button",{type:"button",className:"btn ghost small",onClick:h},"Add people"):null):a?React.createElement("div",{className:"composer"},React.createElement("label",{className:"comment-as"},"Commenting as",React.createElement("select",{value:ee,onChange:(v)=>i(v.target.value)},!ee?React.createElement("option",{value:""},"Pick who you are"):null,t.map((v)=>React.createElement("option",{key:v.id,value:v.id},v.name)))),React.createElement("div",{className:"composer-box"},React.createElement("textarea",{ref:I,rows:3,value:y,placeholder:"Add a comment. Type @ to tag someone.","aria-label":"New comment","data-mention-open":Z?"true":void 0,readOnly:m,role:"combobox","aria-autocomplete":"list","aria-expanded":Z,"aria-controls":"mention-list","aria-activedescendant":Z?`mention-${M[k.index]?.id}`:void 0,onChange:(v)=>{p(v.target.value),te(v.target.value,v.target.selectionStart)},onClick:(v)=>te(v.currentTarget.value,v.currentTarget.selectionStart),onKeyDown:se,onBlur:()=>setTimeout(()=>_(null),150)}),Z?React.createElement("ul",{className:"mention-list",id:"mention-list",role:"listbox","aria-label":"People to tag"},M.map((v,P)=>React.createElement("li",{key:v.id,id:`mention-${v.id}`,role:"option","aria-selected":P===k.index,className:P===k.index?"on":void 0,onMouseDown:(U)=>{U.preventDefault(),ne(v)}},React.createElement("span",{className:"avatar","aria-hidden":"true"},(v.name||"?").charAt(0).toUpperCase()),React.createElement("span",null,React.createElement("b",null,v.name),v.role?React.createElement("small",null,v.role):null)))):null),S?React.createElement("p",{role:"alert"},S):null,React.createElement("button",{type:"button",className:"btn small",disabled:m||void 0,onClick:X},m?"Posting...":"Post comment")):null)}var Ye={positions:{},collapsed:[],hidden:[],viewport:{x:0,y:0,zoom:1}},go="This card changed before your save landed. Your edit was not saved.";function bo(){return matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"}window.chassisTheme=()=>document.documentElement.dataset.theme||bo();function Qt(e,t){if(!t)return e;return e.map((n)=>n.id===t.id?{...n,data:{...n.data,...t.changes,health:t.changes.status==="blocked"?"red":t.changes.status==="done"?"green":n.data.health}}:n)}function yo(e){return JSON.parse(JSON.stringify(e))}var nn="chassis-open-trees";function ko(){try{return new Set(JSON.parse(localStorage.getItem(nn)||"[]"))}catch{return new Set}}function en(e){try{localStorage.setItem(nn,JSON.stringify([...e]))}catch{}}var on="chassis-me";function vo(){try{return localStorage.getItem(on)||""}catch{return""}}function wo(e){try{localStorage.setItem(on,e)}catch{}}var tn=(e)=>`${e}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,7).replace(/[^a-z0-9]/g,"x")}`;function No(){let[e,t]=N(null),[n,a]=N(Ye),[i,r]=N("connecting"),[l,h]=N(!1),[y,p]=N(window.chassisTheme()),[c,b]=N(Fe(location.hash)),[k,_]=N(null),[m,w]=N(""),[S,u]=N(null),[L,O]=N(0),[I,T]=N(""),[ee,M]=N([]),[Z,te]=N(null),[ne,X]=N(null),[se,v]=N(""),[P,U]=N([]),[Q,oe]=N(null),[ue,ie]=N(null),[x,C]=N(ko),[R,B]=N([]),[Y,W]=N([]),[he,ze]=N(vo),[ve,ge]=N(!1),[we,g]=N(!1),[ae,be]=N("show-all"),[Ae,Oe]=N(0),H=F(null),pe=F(Ye),Me=F(0),Ue=F(!1),lt=F(()=>{}),ce=F([]),z=l&&i==="live";K(()=>{document.body.tabIndex=-1;let o=()=>{oe(null),b(Fe(location.hash))},s=matchMedia("(prefers-color-scheme: light)"),d=()=>p(window.chassisTheme());window.addEventListener("hashchange",o),s.addEventListener("change",d);let f=[],E=setTimeout(()=>r((A)=>A==="connecting"?"slow":A),1e4),D=!1;return(async()=>{let[A,q]=await Promise.all([window.claude?.use?.("db")??null,window.claude?.use?.("user")??null]);if(D)return;if(!A){clearTimeout(E),r("none"),t([]);return}H.current=A;let G=null;try{G=await q?.can?.("data.write")}catch{G=null}h(G!==!1),f.push(A.collection("records").onSnapshot((j)=>{let V=j.docs.filter((ke)=>ke.exists).map((ke)=>({...ke.data(),id:ke.data().id||ke.id}));if(ce.current=V,t(V),!j.metadata.fromCache)clearTimeout(E),r("live")},()=>{clearTimeout(E),r("offline"),t((j)=>j||[])})),f.push(A.collection("users").onSnapshot((j)=>{B(j.docs.filter((V)=>V.exists).map((V)=>({...V.data(),id:V.data().id||V.id})).sort((V,ke)=>String(V.name||"").localeCompare(String(ke.name||""))))},()=>{})),f.push(A.collection("comments").onSnapshot((j)=>{W(j.docs.filter((V)=>V.exists).map((V)=>({...V.data(),id:V.data().id||V.id})))},()=>{})),f.push(A.doc("layout/main").onSnapshot((j)=>{if(Ue.current||Me.current)return;let V=j.exists?{...Ye,...j.data()}:Ye;pe.current=V,a(V)},()=>{}))})(),()=>{D=!0,clearTimeout(E),f.forEach((A)=>A()),window.removeEventListener("hashchange",o),s.removeEventListener("change",d)}},[]);let re=Le(()=>Gt(e||[]),[e]),me=c?re.detail(c):null;K(()=>{function o(s){if((s.ctrlKey||s.metaKey)&&s.key.toLowerCase()==="k"){s.preventDefault(),g(!0);return}if(s.key==="Escape"){if(s.target?.closest?.('[data-mention-open="true"]'))return;if(we){s.preventDefault(),g(!1);return}if(ve){s.preventDefault(),ge(!1);return}if(ue){s.preventDefault(),ie(null);return}if(k){s.preventDefault(),lt.current();return}if(P.length){s.preventDefault(),U([]);return}if(Fe(location.hash))location.hash="#/"}if((s.ctrlKey||s.metaKey)&&s.key.toLowerCase()==="z"&&!k&&!we&&!ve&&z)s.preventDefault(),dt()}return window.addEventListener("keydown",o,!0),()=>window.removeEventListener("keydown",o,!0)});function an(){let o=y==="dark"?"light":"dark";document.documentElement.dataset.theme=o,p(o)}function le(o){T(o)}function He(o){if(!z||!H.current)return;pe.current=o,a(o),clearTimeout(Me.current),Me.current=setTimeout(async()=>{Me.current=0,Ue.current=!0;try{await H.current.doc("layout/main").set(yo(pe.current))}catch(s){le("Card positions could not be saved. Try moving the card again.")}finally{Ue.current=!1}},400)}function sn(o,s){let d={...pe.current.positions||{}};for(let f of o)d[f.id]=Se(f.position);He({...pe.current,positions:d,viewport:s})}function rn(o){He({...pe.current,hidden:[...new Set([...pe.current.hidden||[],o])].sort()})}async function Pe(o,s,d){let f=ce.current.find((A)=>A.id===o);if(!f)throw Object.assign(Error("That card no longer exists."),{code:"missing"});if(Number.isInteger(d)&&(f.version||0)!==d)throw Object.assign(Error(go),{code:"conflict",latest:f});let E=(f.version||0)+1,D={...s,version:E,updated_at:new Date().toISOString(),updated_by:"canvas"};for(let A of Object.keys(D))if(D[A]===void 0)D[A]=null;return await H.current.doc(`records/${o}`).update(D),{...f,...D}}function Ve(){let o=re.ventures,s=o.map((D)=>({id:D.id,label:D.title})),d=[],f=[],E=(D,A,q)=>D.children.forEach((G)=>{(G.type==="initiative"?d:f).push({id:G.id,label:`${[...q,G.title].join(" › ")} (${A.title})`,venture:A.id}),E(G,A,[...q,G.title])});return o.forEach((D)=>E(D,D,[])),{venture:s,initiative:d,task:f}}function ct(){if(!z)return;let o=Ve(),s=c&&me?me:null,d=s?{type:s.initiatives.length?"task":"initiative",parent:s.initiatives.length?s.initiatives[0].id:s.venture.id}:{type:"venture",parent:""};_(null),ie({options:o,defaults:d})}async function ln(o){if(!z||!H.current)throw Error("Editing is paused until the store reconnects.");let s=o.type==="venture"?null:ce.current.find((A)=>A.id===o.parent);if(o.type!=="venture"&&!s)throw Error("That parent card no longer exists.");let d=new Set(ce.current.map((A)=>A.id)),f=`${o.type}-${je(o.title)}`;while(d.has(f))f=`${o.type}-${je(o.title)}-${Math.random().toString(36).slice(2,6).replace(/[^a-z0-9]/g,"x")}`;let E=new Date().toISOString(),D={id:f,type:o.type,title:o.title.trim(),status:o.status,next_step:o.next_step.trim(),parent:s?s.id:null,venture:s?s.venture||s.id:f,owner:"",sensitivity:"normal",depends_on:[],body:"",version:1,created_at:E,updated_at:E,updated_by:"canvas"};if(o.type==="task")D.due_at=o.due_at||null,D.blocker_reason=o.status==="blocked"?o.blocker_reason.trim():null;if(await H.current.doc(`records/${f}`).set(D),ie(null),le(`Added "${D.title}".`),o.type==="venture"){if(c)location.hash="#/"}else if(c&&D.venture!==c)location.hash=`#/v/${D.venture}`;else if(!c){let A=[s.id,...fn(s.id)];C((q)=>{let G=new Set([...q,...A]);return en(G),G})}X(f)}function cn(o){C((s)=>{let d=new Set(s);if(d.has(o))d.delete(o);else d.add(o);return en(d),d})}function un(o){let s=re.rich[o];return s?fe(s,s.type):null}function dn(o){let s=o&&re.rich[o.id];if(!s)return null;let d=(E)=>E.children.flatMap((D)=>D.type==="task"?[D,...d(D)]:d(D)),f=(E)=>{let D=d(E);return{id:E.id,title:E.title||"",status:E.status||"planned",type:E.type,color:/^#[0-9a-f]{6}$/i.test(E.color||"")?E.color:"",done:D.filter((A)=>A.status==="done").length,total:D.length,children:E.children.map(f)}};return s.children.map(f)}function qe(o){let s=[],d=[o];while(d.length){let f=d.shift();for(let E of ce.current)if(E.parent===f&&E.id!==o&&!s.includes(E.id))s.push(E.id),d.push(E.id)}return s}async function pn(o){if(!z||!H.current)throw Error("Editing is paused until the store reconnects.");let s=[...qe(o.id).reverse(),o.id];for(let d of s)await H.current.doc(`records/${d}`).delete();for(let d of Y.filter((f)=>s.includes(f.card_id)))await H.current.doc(`comments/${d.id}`).delete();if(M((d)=>d.filter((f)=>!s.includes(f.id))),_(null),w(""),u(null),oe(null),le(`Deleted "${o.title}"${s.length>1?` and ${s.length-1} ${s.length===2?"card":"cards"} under it`:""}.`),c&&s.includes(c))location.hash="#/"}function mn(o){let s=re.rich[o.id],d=qe(o.id).map((f)=>ce.current.find((E)=>E.id===f)).filter(Boolean);return{options:Ve(),excluded:[o.id,...d.map((f)=>f.id)],onDelete:pn,belowCount:{projects:d.filter((f)=>f.type==="initiative").length,tasks:d.filter((f)=>f.type==="task").length},childTypes:[...new Set((s?.children||[]).map((f)=>f.type))]}}function fn(o){let s=[],d=ce.current.find((f)=>f.id===o);while(d&&d.parent&&!s.includes(d.parent))s.push(d.parent),d=ce.current.find((f)=>f.id===d.parent);return s}function hn(o){if(!z)return;let s={id:o.id,title:o.title,kind:o.kind},d=o.kind==="venture"?{type:"initiative",parent:o.id,lock:s,kinds:["initiative"]}:o.kind==="task"?{type:"task",parent:o.id,lock:s,kinds:["task"]}:{type:"task",parent:o.id,lock:s,kinds:["task","initiative"]};_(null),ie({options:Ve(),defaults:d})}function Re(o){ze(o),wo(o)}function $e(){if(!z||!H.current)throw Error("Editing is paused until the store reconnects.")}async function gn(o){$e();let s=new Set(R.map((E)=>E.id)),d=`user-${je(o.name)}`;while(s.has(d))d=tn("user");let f=new Date().toISOString();if(await H.current.doc(`users/${d}`).set({id:d,name:o.name,email:o.email||null,role:o.role||"Member",version:1,created_at:f,updated_at:f}),!R.length&&!he)Re(d)}async function bn(o,s){$e(),await H.current.doc(`users/${o.id}`).update({name:s.name,email:s.email||null,role:s.role||"Member",version:(o.version||0)+1,updated_at:new Date().toISOString()})}async function yn(o){if($e(),await H.current.doc(`users/${o.id}`).delete(),he===o.id)Re("")}async function kn(o,s){$e();let d=tn("comment"),f=new Date().toISOString();await H.current.doc(`comments/${d}`).set({id:d,card_id:o,author:s.author,text:s.text,mentions:s.mentions,version:1,created_at:f,updated_at:f})}async function vn(o){$e(),await H.current.doc(`comments/${o.id}`).delete()}function wn(o){let s=Y.filter((d)=>d.card_id===o.id).sort((d,f)=>String(d.created_at||"").localeCompare(String(f.created_at||"")));return React.createElement(Xt,{key:o.id,comments:s,users:R,me:he,canEdit:z,onPickMe:Re,onPost:(d)=>kn(o.id,d),onDelete:vn,onOpenPeople:()=>ge(!0)})}function Ge(){let o=k?.id;if(_(null),w(""),u(null),o)X(o)}function ut(o){if(!z)return;let s=ce.current.find((d)=>d.id===o.id)||o;w(""),X(null),u(null),_({...o,title:s.title||"",status:s.status||"planned",next_step:s.next_step||"",blocker_reason:s.blocker_reason||"",due_at:s.due_at||"",version:s.version||0,parent:s.parent||"",notes:s.notes||"",color:s.color||""})}function Nn(){let o=S?.latest;if(!o){Ge();return}_((s)=>s&&{...s,title:o.title||"",status:o.status||"",next_step:o.next_step||"",blocker_reason:o.blocker_reason||"",due_at:o.due_at||"",version:o.version}),u(null),O((s)=>s+1)}async function xn(o){if(!z)return;let s=k,d=o.type||s.kind,f=d!==s.kind,E=null;if(f)if(d==="venture")E=s.id;else{let A=ce.current.find((q)=>q.id===o.parent);if(!A){w(`Pick where this ${d==="task"?"task":"project"} goes.`);return}E=A.type==="venture"?A.id:A.venture||A.id}if(d==="task"&&o.status==="blocked"&&!o.blocker_reason.trim()){w("Add a blocker reason when a task is blocked.");return}if(d==="task"&&o.due_at&&!/^\d{4}-\d{2}-\d{2}$/.test(o.due_at)){w("Write the due date as YYYY-MM-DD.");return}let D=St(d,s,o);if(f){if(Object.assign(D,{type:d,parent:d==="venture"?null:o.parent,venture:E}),d!=="initiative")D.color=null}if(!Object.keys(D).length){Ge();return}te({id:s.id,changes:D});try{let A=await Pe(s.id,D,s.version);if(f){for(let q of qe(s.id)){let G=ce.current.find((j)=>j.id===q);if(G&&G.venture!==E)await Pe(q,{venture:E})}if(c&&E!==c&&!(d==="venture"&&s.id===c))location.hash=`#/v/${E}`}else M((q)=>[...q,{id:s.id,changes:_t(D,s),version:A.version}].slice(-10));le(""),_(null),w(""),X(s.id),u(null)}catch(A){if(A.code==="conflict"){let q=A.latest,G=["title","status","next_step","notes","blocker_reason","due_at"].filter((j)=>String(o[j]??"")!==String(q[j]??"")).map((j)=>({key:j,yours:String(o[j]??""),latest:String(q[j]??"")}));_((j)=>j&&{...j,version:q.version}),u({latest:q,rows:G})}else w(A.message||"The save did not land. Try again.")}finally{te(null)}}async function dt(){if(!z)return;let o=ee.at(-1);if(!o)return;try{let s=await Pe(o.id,o.changes,o.version);M((d)=>Tt(d,o.id,s.version)),le("")}catch(s){M((d)=>d.slice(0,-1)),le(s.code==="conflict"?"Nothing to undo. That card changed since.":s.message)}}function Cn(o){o.preventDefault();let s=re.search(se);if(U(s),!s.length)le(se.trim()?`No cards match "${se.trim()}".`:"");else le("")}let ye=Le(()=>{if(!e)return null;if(!c)return{view:"overview",nodes:Qt(xt(re.ventures),Z),edges:[],tree:{ventures:re.ventures,expanded:x}};if(!me)return null;let o=Ct(me);return{view:c,title:me.venture.title,nodes:Qt(o.nodes,Z),edges:o.edges}},[e,re,me,c,Z,x]),We=n.hidden||[],Ze=(ye?.nodes||[]).filter((o)=>We.includes(o.id)),pt=Le(()=>{if(!ye)return null;let o=$t(ye.nodes,ye.edges,We);return{...ye,...o,...zt(o.nodes,o.edges,ae)}},[ye,We,ae]);function Sn(o){if(o.command==="fit")Oe((s)=>s+1);if(o.command==="back")location.hash="#/";if(o.command==="zoom")location.hash=`#/v/${o.id}`;if(["show-all","only-blocked","only-active"].includes(o.command))be(o.command),Oe((s)=>s+1)}async function _n(o){if(!z)return;let s=ye?.nodes||[],d=Et(s.find((f)=>f.id===o.source)?.data,s.find((f)=>f.id===o.target)?.data,s.map((f)=>f.id));if(!d.ok){le(d.message);return}try{let f=s.find((D)=>D.id===d.id),E=await Pe(d.id,d.changes,d.version);M((D)=>[...D,{id:d.id,changes:{depends_on:[...f?.data.depends_on||[]]},version:E.version}].slice(-10)),le("")}catch(f){le(f.message)}}function En(){let o=new Set(Ze.map((s)=>s.id));He({...pe.current,hidden:(pe.current.hidden||[]).filter((s)=>!o.has(s))})}K(()=>{if(k||!ne)return;let o=0,s=0,d=()=>{let f=document.querySelector(`[data-record-id="${CSS.escape(ne)}"]`);if(f)f.focus();if(document.activeElement?.getAttribute?.("data-record-id")===ne||s>10)return;s+=1,o=window.setTimeout(d,40)};return o=window.setTimeout(d,0),()=>clearTimeout(o)},[k,ne,e]);let $n={connecting:"Connecting",slow:"Still connecting",live:"Live store",offline:"Offline",none:"No store here"}[i],Dn=i==="live"?"live":i==="offline"||i==="none"?"offline":"reconnecting",Tn=c&&e&&!me;return React.createElement(React.Fragment,null,React.createElement("header",{className:"top"},React.createElement("a",{className:"brand",href:"#/"},React.createElement("span",{className:"brand-mark"},"✦"),React.createElement("span",null,React.createElement("b",null,"CHASSIS"),React.createElement("small",{className:"mono"},"Chief of staff console"))),React.createElement("span",{className:`live mono link-${Dn}`,role:"status","aria-live":"polite"},React.createElement("i",{className:"dot","aria-hidden":"true"}),$n),React.createElement("button",{className:"theme-btn",onClick:an,"aria-label":`Theme: ${y}. Switch to ${y==="dark"?"light":"dark"} mode`},y==="dark"?"☾":"☀"," ",y)),React.createElement("main",{id:"canvas",tabIndex:-1},React.createElement("div",{className:"intro"},React.createElement("div",null,React.createElement("p",{className:"mono"},"Command canvas"),React.createElement("h1",null,"Every venture. One clear view."),React.createElement("p",{className:"lede"},"Open a venture to see the work, the links, and what needs you next.")),React.createElement("span",{className:"intro-actions"},l&&e&&i!=="none"?React.createElement("button",{className:"btn",type:"button",onClick:ct,"aria-disabled":!z||void 0,disabled:!z},"+ Add card"):null,e&&i!=="none"?React.createElement("button",{className:"btn ghost",type:"button",onClick:()=>ge(!0)},"People"):null,l?React.createElement("button",{className:"btn ghost",type:"button",onClick:dt,disabled:!ee.length,"aria-disabled":!z||void 0},"Undo"):null,e&&React.createElement("span",{className:"mode mono"},!l?"Read only":z?"Editing on":"Editing paused"))),c&&React.createElement("p",{className:"crumbs"},React.createElement("button",{type:"button",className:"back",onClick:()=>{location.hash="#/"}},"Back to all"),React.createElement("span",{className:"mono"},me?.venture.title||c)),React.createElement("form",{className:"search",role:"search",onSubmit:Cn},React.createElement("label",{className:"sr",htmlFor:"record-search"},"Search records"),React.createElement("input",{id:"record-search",value:se,onChange:(o)=>v(o.target.value),placeholder:"Search cards"}),React.createElement("button",{className:"btn",type:"submit"},"Search")),React.createElement(Pt,{record:Q&&re.byId[Q.id]?Q:null}),React.createElement("div",{className:"canvas-stack"},React.createElement("div",{className:"canvas-overlays"},I?React.createElement("p",{className:"attn",role:"status"},I):null,P.length?React.createElement("button",{type:"button",className:"btn hits-close",onClick:()=>U([])},"Close hits"):null,P.length?React.createElement("ul",{className:"hits",onWheel:(o)=>{o.stopPropagation(),o.currentTarget.scrollTop+=o.deltaY}},P.map((o)=>React.createElement("li",{key:o.id},o.type==="venture"?React.createElement("button",{type:"button",onClick:()=>{location.hash=`#/v/${o.id}`}},o.title):React.createElement("span",{className:"hit-note"},o.title)))):null,Ze.length?React.createElement("button",{type:"button",className:"btn ghost show-hidden",onClick:En},"Show hidden (",Ze.length,")"):null),i==="none"?React.createElement("section",{className:"panel empty",role:"alert"},React.createElement("h2",null,"The card store isn't available here"),React.createElement("p",null,"Open this page signed in to Claude to see your ventures.")):!e?React.createElement("section",{className:"panel empty",role:"status"},i==="slow"?"The card store has not answered yet. Your cards will appear as soon as it does.":"Loading your canvas…"):Tn?React.createElement("section",{className:"panel empty"},React.createElement("h2",null,"That venture isn't here"),React.createElement("p",null,"It may have been renamed or removed."),React.createElement("button",{className:"btn",onClick:()=>{location.hash="#/"}},"Back to all")):!re.ventures.length?React.createElement("section",{className:"panel empty"},React.createElement("h2",null,"No ventures yet"),React.createElement("p",null,"Add your first venture with the Add card button, or ask Claude in chat to add one."),z?React.createElement("button",{className:"btn",type:"button",onClick:ct},"+ Add card"):null):pt?React.createElement(jt,{onPausedMove:()=>le("Moving cards is paused until the store reconnects."),model:pt,layout:n,writes:l,canEdit:z,fitSignal:Ae,onLayout:sn,onOpen:(o)=>{location.hash=`#/v/${o}`},onEdit:ut,onHover:oe,onClear:()=>oe(null),onHide:rn,onLink:_n,onToggle:cn,onAdd:hn}):null)),k?React.createElement(qt,{key:`${L}-${k.id}`,record:k,comments:wn(k),outline:dn(k),...mn(k),onOpenChild:(o)=>{let s=un(o);if(s)ut(s)},message:m,canEdit:z,conflict:S,bindClose:(o)=>{lt.current=o},onClose:Ge,onUseLatest:Nn,onSave:xn}):null,ve?React.createElement(Jt,{users:R,me:he,canEdit:z,onClose:()=>ge(!1),onAdd:gn,onUpdate:bn,onRemove:yn,onPickMe:Re}):null,ue?React.createElement(Ht,{options:ue.options,defaults:ue.defaults,onClose:()=>ie(null),onCreate:ln}):null,React.createElement(Ut,{open:we,ventures:re.ventures,onClose:()=>g(!1),onRun:Sn}))}mt(document.getElementById("root")).render(React.createElement(No,null));})();
+
+</script>
