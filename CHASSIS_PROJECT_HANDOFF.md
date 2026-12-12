@@ -1,5 +1,21 @@
 # Chassis project handoff
 
+## Sub-projects, sub-tasks and card creation (backend) | December 13, 2026
+
+Branch `sherry/nesting-and-plus`, stacked on `sherry/phase1-render-setup`. First step of porting Andy's canvas:
+
+- Projects (initiatives) may sit under a venture or another project; tasks under a project or another task. Parent loops are refused (`src/chassis/graph.py`).
+- Read API: project progress and venture counts include everything nested. `GET /api/initiatives/{id}` adds `initiatives` (direct sub-projects) and returns the project's tasks including sub-tasks, each with `parent`.
+- `POST /api/records` creates a project or task under a visible parent, behind the same write guard as edits. No next step is required.
+- `RecordStore.create_record` now uses the store's identity and the portal's normal-clearance limit, as updates already did.
+
+**Verified:** 747 Python tests pass, including new tests for nesting, loops, nested counts, create, hidden parents and Undo after a create.
+**Not yet:** no frontend uses these routes; creating ventures from the canvas (needs a policy grant per new venture); delete; making `next_step` truly optional in the model.
+
+**Next chat prompt**
+
+> Read AGENTS.md and this entry. Add the plus button on every card and the "+ Add card" form in `frontend/`, calling `POST /api/records`, and show sub-projects and sub-tasks on the canvas. Use `chassis-canvas/src/` on `claude-canvas` as the reference.
+
 ## Render setup for Andy's shared board | December 13, 2026
 
 Andy now leads Chassis, with Sherry building and reviewing. Andy wants one hosted board on Render that both can edit, then the features from his Claude Artifact canvas (`claude-canvas` branch) ported into `frontend/`. Branch `sherry/phase1-render-setup` starts from the handoff branch (`a8dd564`, a fast-forward of `main`) and adds:

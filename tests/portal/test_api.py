@@ -5,7 +5,8 @@ from .helpers import git
 from test_security_cli import assert_no_leaks, restricted_terms
 
 VENTURE_KEYS = {"id", "title", "version", "health", "next_milestone", "milestone_due_at", "counts", "last_activity_at"}
-TASK_KEYS = {"id", "title", "version", "owner", "status", "next_step", "due_at", "blocker_reason", "depends_on", "health", "last_activity_at"}
+TASK_KEYS = {"id", "title", "version", "owner", "status", "next_step", "due_at", "blocker_reason", "depends_on", "health",
+             "last_activity_at", "parent"}
 
 
 def test_snapshot_contract_and_exact_visible_counts(client):
@@ -36,10 +37,43 @@ def test_venture_and_initiative_contracts_include_gtm_progress_and_tasks(client)
     assert list(initiative["gtm"]) == ["Positioning", "Audience", "Channels", "Offer", "Launch checklist", "Success metrics"]
     assert initiative["gtm"]["Positioning"] == "A compact desk accessory that keeps everyday work essentials within reach."
     detail = client.get("/api/initiatives/initiative-d2c-launch").json()
-    assert set(detail) == {"initiative", "tasks"}
+    assert set(detail) == {"initiative", "initiatives", "tasks"}
+    assert detail["initiatives"] == []
     assert detail["initiative"] == initiative
     assert [r["id"] for r in detail["tasks"]] == ["task-audience-interviews", "task-launch-offer"]
     assert all(set(task) == TASK_KEYS for task in detail["tasks"])
+
+
+def nested(git_repo, identifier, kind, parent, status="planned"):
+    source = (git_repo / "records/tasks/task-launch-offer.md").read_text()
+    text = (source.replace("id: task-launch-offer", f"id: {identifier}")
+            .replace("type: task", f"type: {kind}")
+            .replace("parent: initiative-d2c-launch", f"parent: {parent}")
+            .replace("status: planned", f"status: {status}"))
+    folder = git_repo / "records" / f"{kind}s"
+    (folder / f"{identifier}.md").write_text(text)
+
+
+def test_sub_projects_and_sub_tasks_show_under_their_project(client, git_repo):
+    nested(git_repo, "initiative-d2c-sub", "initiative", "initiative-d2c-launch")
+    nested(git_repo, "task-offer-sub", "task", "task-launch-offer", status="done")
+    nested(git_repo, "task-in-sub", "task", "initiative-d2c-sub")
+    venture = client.get("/api/ventures/venture-acme").json()
+    assert [r["id"] for r in venture["initiatives"]] == ["initiative-d2c-launch"]
+    launch = venture["initiatives"][0]
+    # Progress counts every task underneath, including sub-tasks and sub-project tasks.
+    assert launch["progress"] == {"done": 1, "total": 4}
+    detail = client.get("/api/initiatives/initiative-d2c-launch").json()
+    assert [r["id"] for r in detail["initiatives"]] == ["initiative-d2c-sub"]
+    tasks = {r["id"]: r["parent"] for r in detail["tasks"]}
+    assert tasks == {"task-audience-interviews": "initiative-d2c-launch",
+                     "task-launch-offer": "initiative-d2c-launch", "task-offer-sub": "task-launch-offer"}
+    sub = client.get("/api/initiatives/initiative-d2c-sub").json()
+    assert sub["initiative"]["progress"] == {"done": 0, "total": 1}
+    assert [r["id"] for r in sub["tasks"]] == ["task-in-sub"]
+    counts = client.get("/api/snapshot").json()["ventures"][0]["counts"]
+    # Like Andy's canvas, venture counts include nested projects.
+    assert counts["initiatives"] == 2 and counts["tasks"] == 4
 
 
 def test_hidden_task_changes_no_visible_count_or_health(client, git_repo):

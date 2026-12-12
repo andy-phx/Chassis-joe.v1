@@ -66,7 +66,7 @@ def test_cli_hidden_source_errors_do_not_reveal_record_content(template_repo, so
         damage_hidden_record(root, terms[0])
     else:
         path = root / "records/tasks/task-launch-budget.md"
-        path.write_text(path.read_text().replace("parent: initiative-d2c-launch", "parent: task-launch-offer"))
+        path.write_text(path.read_text().replace("parent: initiative-d2c-launch", "parent: venture-acme"))
     env = os.environ | {"CHASSIS_AGENT_ID": "normal-writer", "CHASSIS_AGENT_TOKEN": token}
     commands = [("list",), ("get", "venture-acme"), ("search", "fictional"),
         ("validate", str(root)), ("index", "rebuild"),

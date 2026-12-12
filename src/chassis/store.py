@@ -162,7 +162,7 @@ class RecordStore:
         return self._create_record(record_type, fields, agent)
 
     def _create_record(self, record_type: str, fields: Mapping, agent: str) -> dict:
-        policy = authorize_writer(self.root, agent, self.token)
+        policy = self._authorize_update(agent)
         if not isinstance(fields, Mapping):
             raise WriteError("fields must be an object")
         fields = dict(fields)
@@ -179,9 +179,9 @@ class RecordStore:
                                                 "updated_at": datetime.now(timezone.utc)})
         require_grant(policy, agent, record.venture, record.type)
         require_clearance(policy, agent, record.sensitivity)
-        identity = Identity.from_env("AGENT")
+        identity = self.identity or Identity.from_env("AGENT")
         with vault_lock(self.root):
-            policy = authorize_writer(self.root, agent, self.token)
+            policy = self._authorize_update(agent)
             require_grant(policy, agent, record.venture, record.type)
             require_clearance(policy, agent, record.sensitivity)
             items = self._read_sources()

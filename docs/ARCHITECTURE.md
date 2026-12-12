@@ -23,9 +23,15 @@ Statuses are `planned`, `in_progress`, `blocked`, and `done`.
 | Type | Venture reference | Parent |
 | :--- | :--- | :--- |
 | venture | Its own ID | `null` |
-| initiative | Existing venture ID | That venture |
-| task | Existing venture ID | An initiative in that venture |
+| initiative | Existing venture ID | That venture, or another initiative in it |
+| task | Existing venture ID | An initiative or another task in that venture |
 | agent | Existing venture ID | That venture; descriptive document only |
+
+The UI calls initiatives "projects". Parent chains may not loop (December 2026,
+Andy's request for sub-projects and sub-tasks). The canvas creates cards through
+`POST /api/records` with `type`, `title`, `parent` and optional `status` and
+`next_step`; the server derives `venture`, `owner` ("Unassigned") and a unique ID,
+and stores "Not set yet." when no next step is given.
 
 Optional fields: `depends_on: []`, `sensitivity: normal | restricted` (default
 normal), and `assigned_agent` (default null). Assignment is descriptive metadata.

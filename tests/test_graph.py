@@ -36,8 +36,8 @@ def test_valid_relationships(graph):
     (0, {"parent": "initiative-maintenance"}, "parent: null"),
     (0, {"venture": "venture-other"}, "reference itself"),
     (1, {"parent": None}, "parent"),
-    (1, {"parent": "task-inventory"}, "parent must be a venture"),
-    (2, {"parent": "venture-ridgeview"}, "parent must be an initiative"),
+    (1, {"parent": "task-inventory"}, "parent must be a venture or an initiative"),
+    (2, {"parent": "venture-ridgeview"}, "parent must be an initiative or a task"),
     (2, {"parent": "initiative-missing"}, "initiative-missing"),
     (2, {"venture": "venture-missing"}, "venture-missing"),
     (2, {"depends_on": ["task-missing"]}, "invalid dependency"),
@@ -69,3 +69,24 @@ def test_parent_must_belong_to_same_venture(graph):
 def test_cross_venture_dependencies_are_valid(graph):
     graph.append(note("venture-acme", "venture", "venture-acme", depends=["task-quotes"]))
     assert len(validate_graph(graph)) == 5
+
+
+def test_projects_and_tasks_can_nest(graph):
+    """Andy: a project can live under another project; a task can have sub-tasks."""
+    graph += [note("initiative-sub", "initiative", "venture-ridgeview", "initiative-maintenance"),
+              note("task-sub", "task", "venture-ridgeview", "task-inventory"),
+              note("task-under-sub", "task", "venture-ridgeview", "initiative-sub")]
+    assert {"initiative-sub", "task-sub", "task-under-sub"} <= set(validate_graph(graph))
+
+
+def test_agent_still_sits_directly_under_a_venture(graph):
+    graph.append(note("agent-helper", "agent", "venture-ridgeview", "initiative-maintenance"))
+    with pytest.raises(RecordFileError, match="parent must be a venture"):
+        validate_graph(graph)
+
+
+def test_parent_loops_are_refused(graph):
+    graph += [note("initiative-a", "initiative", "venture-ridgeview", "initiative-b"),
+              note("initiative-b", "initiative", "venture-ridgeview", "initiative-a")]
+    with pytest.raises(RecordFileError, match="parent loop"):
+        validate_graph(graph)

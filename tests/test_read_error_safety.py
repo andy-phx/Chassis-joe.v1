@@ -62,7 +62,7 @@ def test_write_validation_of_other_hidden_sources_is_generic(template_repo, monk
         damage_hidden_record(root, terms[0])
     else:
         path = root / "records/tasks/task-launch-budget.md"
-        path.write_text(path.read_text().replace("parent: initiative-d2c-launch", "parent: task-launch-offer"))
+        path.write_text(path.read_text().replace("parent: initiative-d2c-launch", "parent: venture-acme"))
     store = RecordStore(root, token=token)
     before = git(root, "rev-parse", "HEAD")
     with pytest.raises(RecordFileError, match="^Records unavailable; source validation failed$") as error:
