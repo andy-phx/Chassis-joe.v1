@@ -1,5 +1,21 @@
 # Chassis project handoff
 
+## Render setup for Andy's shared board | December 13, 2026
+
+Andy now leads Chassis, with Sherry building and reviewing. Andy wants one hosted board on Render that both can edit, then the features from his Claude Artifact canvas (`claude-canvas` branch) ported into `frontend/`. Branch `sherry/phase1-render-setup` starts from the handoff branch (`a8dd564`, a fast-forward of `main`) and adds:
+
+- `AGENTS.md` rewritten for Andy's direction: Render hosting approved, branch and pull request workflow, real data still gated.
+- `render.yaml`: one Starter Docker service from `main`, 1 GB disk at `/var/data`, `DEMO_PASSWORD` secret, deploy after CI passes.
+- `deploy/start.py`: a Render pull request preview (`IS_PULL_REQUEST=true`) without a disk now starts on a scratch sample board. Production still refuses to start without its disk. Tests in `tests/test_hosted_runtime.py`.
+- `deploy/README.md`: Andy's step-by-step Render setup, including turning on previews.
+
+**Verified:** 735 Python tests pass locally. `deploy/start.py` ran locally in preview mode: wrong or missing password returned 401, the right password returned 200 with writes enabled.
+**Not verified:** the Docker image was not built here, and nothing has run on Render yet. Whether Render attaches the disk to previews is unconfirmed; the scratch fallback covers both cases.
+
+**Next chat prompt**
+
+> Read AGENTS.md and this entry. Confirm the Render service is live from `main`, then port Andy's canvas features from `claude-canvas` in small pull requests, starting with the plus button on every card and the nesting rules.
+
 ## Andy's roadmap and scope decisions | November 19, 2026
 
 The [recipient roadmap and backlog](ANDY-ROADMAP-AND-BACKLOG.md) reconciles the November 17 proposal and project issue register with application commit `329e0fa`, the exported source. It gives Andy the next scope and priority decision. The handoff branch started this documentation update at `3ee21a8`. GitHub and Render still show integration `94974a2`, open draft PR #13 at `329e0fa`, and live deployment `3ff1106`. See [verification](evidence/acceptance.md) and [remaining gaps](FINDINGS.md).

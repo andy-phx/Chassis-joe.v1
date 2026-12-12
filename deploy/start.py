@@ -71,6 +71,21 @@ def open_vault(root):
     return env
 
 
+def runtime_root(mounts, environ, scratch_parent=None):
+    """Return the folder that holds the vault.
+
+    Production must have the disk mounted at RUNTIME, or edits would vanish on restart.
+    A Render pull request preview (IS_PULL_REQUEST=true) may run without a disk. It then
+    gets a fresh sample board in a scratch folder that is discarded with the preview.
+    """
+    # Linux mountinfo also identifies bind mounts on the same filesystem.
+    if any(len(line.split()) > 4 and line.split()[4] == str(RUNTIME) for line in mounts):
+        return RUNTIME
+    if environ.get("IS_PULL_REQUEST") == "true":
+        return Path(tempfile.mkdtemp(prefix="chassis-preview-", dir=scratch_parent))
+    raise RuntimeError(f"Mount the sandbox disk at {RUNTIME} before starting")
+
+
 def run():
     from door import create_door
     origin = os.environ.get("PUBLIC_ORIGIN") or os.environ.get("RENDER_EXTERNAL_URL", "")
@@ -89,12 +104,9 @@ def run():
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, shutdown)
     children = []
-    # Linux mountinfo also identifies bind mounts on the same filesystem.
-    mounts = Path("/proc/self/mountinfo").read_text().splitlines()
-    if not any(line.split()[4] == str(RUNTIME) for line in mounts):
-        raise RuntimeError(f"Mount the sandbox disk at {RUNTIME} before starting")
-    vault = RUNTIME / "current"
-    env = open_vault(RUNTIME)
+    root = runtime_root(Path("/proc/self/mountinfo").read_text().splitlines(), os.environ)
+    vault = root / "current"
+    env = open_vault(root)
     try:
         portal = subprocess.Popen([sys.executable, "-m", "chassis.cli", "portal", "--vault",
                                    vault, "--host", "127.0.0.1", "--port", str(LOCAL_PORT),

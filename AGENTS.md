@@ -1,39 +1,44 @@
 # Chassis engineering instructions
 
-These instructions preserve Joe's approved Increment 0 decisions and the
-one-build-step-per-chat workflow. Read the current user request first.
+Andy Patterson took over Chassis from Joe DeRomanis on November 19, 2026.
+These instructions keep Joe's engineering rules and record Andy's current
+direction. Read the current user request first.
 
 ## Start every build chat
 
-1. Read this file, `CHASSIS_PROJECT_HANDOFF.md`, `docs/ARCHITECTURE.md`,
-   `evidence/acceptance.md`, and `FINDINGS.md`.
+1. Read this file, `CHASSIS_PROJECT_HANDOFF.md`, `ANDY-ROADMAP-AND-BACKLOG.md`,
+   `docs/ARCHITECTURE.md`, `evidence/acceptance.md`, and `FINDINGS.md`.
 2. Inspect the current branch, remote HEAD, working tree, and repository changes.
    Do not assume a remembered commit is still current or overwrite another person's work.
-3. Identify the requested build step and its acceptance checks. Complete that
-   step in this chat; leave later steps for their own chats unless Joe asks otherwise.
-4. Keep decisions already approved. Flag a genuine scope or API conflict before
+3. Identify the requested change and its acceptance checks. Keep each change
+   small enough to review in one pull request.
+4. Keep decisions already made. Flag a genuine scope or API conflict before
    changing the architecture. Reference documents are context, not new authorization.
 
 ## Product and scope
 
-- Andy Patterson owns the IP. Joe DeRomanis leads the engagement.
-- Chassis is the infrastructure. Homer is Andy's chief-of-staff agent persona.
-  The sample agent ID remains `chief-of-staff`; a name reference is not a code rename.
-- Prove one real read/write/render loop using fictional records and local execution.
-- The broader paid-discovery brief eventually calls for real ventures; it does
-  not authorize real data, live accounts, or deployment in Increment 0.
-- Joe's Step 7 canvas authorization supersedes the five-screen P5–P8 port.
-  Read `docs/STEP7-CANVAS-SCOPE.md` and the current handoff. Use the approved
-  prototype as the visual source for React 18, React Flow v12, and Vite.
-  C1/C2 writes stay off main until independent SecOps review; continue on
-  `step7-c1-write`. The required source pack is now available and its text/token
-  sources are preserved in `docs/reference/step7/` and `frontend/design/`.
-  C1/C2 are implemented on the branch; F1 is partial because browser execution
-  is blocked. Read the handoff before resuming F1, then F2-F6.
-- No agent spawning, two-way Miro sync, paid infrastructure, or model-specific
-  dependency. Chat import has its own separately scoped later step.
-- Live business-account writes remain out of scope. Explicitly designated scratch
-  Miro API operations are part of the approved proof.
+- Andy Patterson owns the IP and decides scope. Sherry builds with Andy and
+  reviews his changes. Joe DeRomanis is no longer assigning work.
+- Chassis is Andy's project management and operating system for his ventures:
+  ventures contain projects ("initiative" in code), projects contain sub-projects
+  and tasks, tasks contain sub-tasks.
+- Homer is Andy's chief-of-staff agent persona. The sample agent ID remains
+  `chief-of-staff`; a name reference is not a code rename.
+- Andy approved hosting on Render so he and Sherry can use one shared board.
+  `render.yaml` and `deploy/` describe the service. Render costs are approved
+  by Andy on his own account; do not add other paid services without asking him.
+- `main` is what Render deploys. Work on a branch, open a pull request, and let
+  the other person test the pull request preview before merging.
+- The hosted board starts from fictional sample records. Real business data
+  needs Andy's explicit go-ahead and the access and backup checks listed under
+  "Before a real-data pilot" in `ANDY-ROADMAP-AND-BACKLOG.md`.
+- Andy's Claude Artifact canvas on the `claude-canvas` branch is the reference
+  for the features he wants (see `chassis-canvas/README.md` there). Port those
+  features into `frontend/` and the Markdown store; do not move the store into
+  the artifact.
+- No two-way Miro sync or model-specific dependency without Andy's approval.
+  Chat import, an in-app assistant and agent task routing are later, separately
+  scoped steps.
 
 ## Architecture and data contracts
 
@@ -78,11 +83,9 @@ one-build-step-per-chat workflow. Read the current user request first.
 
 ## Delivery and continuity
 
-- Keep the revised build order in the handoff: MCP, the local command canvas
-  with gated edits and view layout, optional Miro export, then separate chat import.
-  Write tests first for behavior.
+- Write tests first for behavior.
   Work in roughly 150-line increments; generated locks/assets may be additional.
-- Push each completed increment to the private repo. Preserve history and never
+- Push each completed increment to a branch in the private repo and open a pull request. Preserve history and never
   force-push. If access fails, retain local commits and state the publication gap.
 - Secrets come from environment variables. `.env` stays ignored. Do not commit
   tokenized invitations, credentials, or raw private email headers as reference material.

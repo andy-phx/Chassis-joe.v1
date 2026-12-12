@@ -1,4 +1,35 @@
-# Hosted fictional demo
+# Hosted Chassis board
+
+## Andy's Render service
+
+This is the shared board Andy and Sherry both use. `render.yaml` at the repository
+root describes it, so Render can create it in one step.
+
+1. In the Render Dashboard choose **New > Blueprint** and pick this repository.
+   Render reads `render.yaml` and proposes one web service named `chassis`.
+2. When asked for `DEMO_PASSWORD`, enter a long password. The browser username
+   is `demo`. Share the password privately with Sherry.
+3. Approve the plan. It is one Starter web service with a 1 GB disk mounted at
+   `/var/data` (about $7.25 a month in Joe's November quote; check current pricing).
+   Starter is needed because free services sleep, lose edits and cannot hold a disk.
+4. Open the service URL. The first start fills the empty disk with the fictional
+   sample board. Edits after that survive restarts and redeploys.
+5. Turn on pull request previews: open the service, go to **Previews**, set
+   **Pull Request Previews** to **Automatic** and save. Each pull request into
+   `main` then gets its own temporary link. A preview has no disk, so it starts
+   from the sample board and is thrown away when the pull request is merged or
+   closed. It uses the same password as the main board.
+
+Deploys: every merge into `main` deploys automatically once the GitHub CI tests
+pass. Nothing deploys from other branches except previews.
+
+Do not put real business data on the board until Andy approves it and the checks
+under "Before a real-data pilot" in `ANDY-ROADMAP-AND-BACKLOG.md` are done.
+
+The sections below are Joe's original notes for his November sandbox. The reset
+and meeting commands still work on the new service.
+
+# Joe's original notes: hosted fictional demo
 
 The container serves one fictional vault from `/var/data/current`. The portal
 listens on 127.0.0.1:8765 behind a password front door on Render's PORT.
