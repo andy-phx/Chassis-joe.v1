@@ -79,8 +79,12 @@ def create_demo(destination):
     agents = {}
     for agent, permission, clearance in (("reviewer", "read", "normal"),
             ("canvas-editor", "write", "normal"), ("chief-of-staff", "write", "restricted")):
-        agents[agent] = {"clearance": clearance, "ventures": {f"venture-{slug}":
-            {kind: permission for kind in ("venture", "initiative", "task")} for slug, _ in VENTURES}}
+        grant = {kind: permission for kind in ("venture", "initiative", "task")}
+        # The shared board's viewer and editor cover every venture, so ventures added
+        # from the canvas need no policy edit. The restricted agent stays per venture.
+        ventures = ({f"venture-{slug}": dict(grant) for slug, _ in VENTURES} if clearance == "restricted"
+                    else {"*": grant})
+        agents[agent] = {"clearance": clearance, "ventures": ventures}
     write_atomic(root / "agents.yaml", yaml.safe_dump({"version": 1, "unknown_agent": "deny", "agents": agents}).encode())
     write_atomic(root / ".gitignore", b".chassis/\n.env\n.env.*\n")
     load_vault(root)

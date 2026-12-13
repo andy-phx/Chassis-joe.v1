@@ -13,7 +13,7 @@ from chassis.portal.health import health_map
 from chassis.templates import GTM_SECTIONS
 
 TASK_FIELDS = ("id", "title", "version", "owner", "status", "next_step", "due_at", "blocker_reason",
-               "depends_on", "health", "last_activity_at")
+               "depends_on", "health", "last_activity_at", "parent")
 CARD_FIELDS = ("id", "title", "version", "health", "next_milestone", "milestone_due_at",
                "counts", "last_activity_at")
 
@@ -40,17 +40,38 @@ def gtm(body):
     return {name: value.strip() for name, value in sections.items()}
 
 
+def owning_project(row, by_id):
+    """The nearest project (initiative) above a task, following sub-task parents."""
+    parent = by_id.get(row["parent"])
+    while parent is not None and parent["type"] == "task":
+        parent = by_id.get(parent["parent"])
+    return parent["id"] if parent is not None and parent["type"] == "initiative" else None
+
+
+def under(row, ancestor, by_id):
+    """True when ancestor is somewhere above row in the parent chain."""
+    seen, parent = set(), row["parent"]
+    while parent is not None and parent not in seen:
+        if parent == ancestor:
+            return True
+        seen.add(parent)
+        parent = by_id[parent]["parent"] if parent in by_id else None
+    return False
+
+
 def projections(request, records):
     health = health_map(records, (request.app.state.clock or today)())
     rows = [r | {"health": health[r["id"]]} for r in records]
+    by_id = {r["id"]: r for r in rows}
     for record in rows:
-        tasks = [r for r in rows if r["type"] == "task" and (
-            r["venture"] == record["id"] if record["type"] == "venture" else r["parent"] == record["id"])]
         if record["type"] == "venture":
-            record["counts"] = {"initiatives": sum(r["type"] == "initiative" and r["parent"] == record["id"] for r in rows),
+            tasks = [r for r in rows if r["type"] == "task" and r["venture"] == record["id"]]
+            record["counts"] = {"initiatives": sum(r["type"] == "initiative" and r["venture"] == record["id"]
+                                                   for r in rows),
                                 "tasks": len(tasks), "blocked": sum(r["status"] == "blocked" for r in tasks),
                                 "done": sum(r["status"] == "done" for r in tasks)}
         elif record["type"] == "initiative":
+            tasks = [r for r in rows if r["type"] == "task" and under(r, record["id"], by_id)]
             record["progress"] = {"done": sum(r["status"] == "done" for r in tasks), "total": len(tasks)}
             record["gtm"] = gtm(record["body"])
     return rows
@@ -73,8 +94,11 @@ def detail(request, kind):
     if kind == "venture":
         return JSONResponse({"venture": record, "initiatives": [r for r in rows
                              if r["type"] == "initiative" and r["parent"] == record["id"]]})
-    return JSONResponse({"initiative": record, "tasks": [{key: r[key] for key in TASK_FIELDS}
-                         for r in rows if r["type"] == "task" and r["parent"] == record["id"]]})
+    by_id = {r["id"]: r for r in rows}
+    return JSONResponse({"initiative": record,
+                         "initiatives": [r for r in rows if r["type"] == "initiative" and r["parent"] == record["id"]],
+                         "tasks": [{key: r[key] for key in TASK_FIELDS} for r in rows
+                                   if r["type"] == "task" and owning_project(r, by_id) == record["id"]]})
 
 
 def venture(request):
