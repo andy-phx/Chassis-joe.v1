@@ -10,7 +10,10 @@ Branch `sherry/nesting-and-plus`, stacked on `sherry/phase1-render-setup`. First
 - `RecordStore.create_record` now uses the store's identity and the portal's normal-clearance limit, as updates already did.
 
 **Verified:** 747 Python tests pass, including new tests for nesting, loops, nested counts, create, hidden parents and Undo after a create.
-**Not yet:** no frontend uses these routes; creating ventures from the canvas (needs a policy grant per new venture); delete; making `next_step` truly optional in the model.
+- Andy approved adding ventures from the canvas. `agents.yaml` now accepts a `"*"` venture key meaning every venture, including new ones; a named entry overrides it and clearance still applies. `chassis demo-init` gives the reviewer and canvas-editor `"*"`, so `POST /api/records` with `type: venture` and no parent works on the hosted board without editing policy.
+
+**Verified (update):** 755 Python tests pass, including the `"*"` grant rules and venture creation.
+**Not yet:** no frontend uses these routes; delete; making `next_step` truly optional in the model.
 
 **Next chat prompt**
 

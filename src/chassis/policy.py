@@ -15,7 +15,9 @@ from chassis.identity import authenticate
 class AgentPolicy(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    ventures: dict[RecordId, dict[RecordType, Literal["read", "write"]]]
+    # "*" is an explicit grant for every venture, including ventures created later.
+    # A named venture entry replaces the "*" entry for that venture.
+    ventures: dict[RecordId | Literal["*"], dict[RecordType, Literal["read", "write"]]]
     clearance: Literal["normal", "restricted"] = "normal"
 
 
@@ -25,6 +27,15 @@ class Policy(BaseModel):
     version: Annotated[int, Field(ge=1, le=1)]
     unknown_agent: Literal["deny"] = "deny"
     agents: dict[RecordId, AgentPolicy]
+
+
+ALL_VENTURES = "*"
+
+
+def venture_grants(grants: AgentPolicy, venture: str) -> dict:
+    if venture in grants.ventures:
+        return grants.ventures[venture]
+    return grants.ventures.get(ALL_VENTURES, {})
 
 
 def load_policy(root: Path) -> Policy:
@@ -39,6 +50,8 @@ def load_policy(root: Path) -> Policy:
 def validate_policy_references(root: Path, policy: Policy, records: dict[str, ParsedRecord]) -> None:
     for agent, grants in policy.agents.items():
         for venture in grants.ventures:
+            if venture == ALL_VENTURES:
+                continue
             item = records.get(venture)
             if item is None or item.record.type != "venture":
                 raise RecordFileError(
@@ -56,7 +69,7 @@ def authorize_reader(root: Path, agent: str, token=None) -> Policy | None:
 
 def can_read_record(record, policy, agent):
     grants = policy.agents.get(agent)
-    return grants is not None and grants.ventures.get(record["venture"], {}).get(record["type"]) in {"read", "write"} and (
+    return grants is not None and venture_grants(grants, record["venture"]).get(record["type"]) in {"read", "write"} and (
         record["sensitivity"] != "restricted" or grants.clearance == "restricted")
 
 
@@ -88,7 +101,7 @@ def authorize_writer(root: Path, agent: str, token=None) -> Policy:
 
 def require_grant(policy: Policy, agent: str, venture: str, record_type: str) -> None:
     grants = policy.agents.get(agent)
-    if grants is None or grants.ventures.get(venture, {}).get(record_type) != "write":
+    if grants is None or venture_grants(grants, venture).get(record_type) != "write":
         raise AuthorizationError("Write not permitted")
 
 

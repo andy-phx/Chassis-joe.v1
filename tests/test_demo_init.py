@@ -83,7 +83,9 @@ def test_demo_agents_are_separate_normal_viewer_editor_and_privileged_chief(tmp_
     assert policy.agents["chief-of-staff"].clearance == "restricted"
     for agent, permission in [("reviewer", "read"), ("canvas-editor", "write"), ("chief-of-staff", "write")]:
         scopes = policy.agents[agent].ventures
-        assert len(scopes) == 7
+        # The board's viewer and editor cover every venture, so new ventures need no policy edit.
+        assert list(scopes) == (["*"] if agent != "chief-of-staff" else list(scopes))
+        assert len(scopes) == (1 if agent != "chief-of-staff" else 7)
         assert all(grants == {"venture": permission, "initiative": permission, "task": permission} for grants in scopes.values())
         index = RecordIndex(root, agent=agent, token=credentials[agent])
         assert len(index.list_records()) == (63 if agent == "chief-of-staff" else 62)

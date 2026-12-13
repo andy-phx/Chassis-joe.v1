@@ -115,9 +115,9 @@ def patch_record(request):
 class NewCard(BaseModel):
     """A card added from the canvas. The server fills in venture, owner and id."""
     model_config = ConfigDict(extra="forbid", strict=True)
-    type: Literal["initiative", "task"]
+    type: Literal["venture", "initiative", "task"]
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=240)]
-    parent: RecordId
+    parent: RecordId | None = None
     status: Literal["planned", "in_progress", "done"] = "planned"
     next_step: Text | None = None
 
@@ -140,17 +140,23 @@ def create_record(request):
     config = request.app.state.config
     try:
         card = NewCard.model_validate_json(request.state.payload)
-        parent = viewer_record(config, card.parent)
-        if parent is None:
+        if (card.type == "venture") != (card.parent is None):
+            return failure("validation", "A venture has no parent; projects and tasks need one", 400)
+        parent = None if card.parent is None else viewer_record(config, card.parent)
+        if card.parent is not None and parent is None:
             raise NotFoundError("Not found")
         taken = {item.record.id for item in read_vault(config.root)}
+        identifier = new_id(card.type, card.title, taken)
         store = RecordStore(config.root, token=config.editor_token,
                             identity=Identity(config.editor_agent, f"{config.editor_agent}@chassis.local"),
                             normal_only=True)
-        fields = {"id": new_id(card.type, card.title, taken), "title": card.title, "status": card.status,
-                  "owner": DEFAULT_OWNER, "venture": parent["venture"], "parent": card.parent,
+        fields = {"id": identifier, "title": card.title, "status": card.status, "owner": DEFAULT_OWNER,
+                  "venture": parent["venture"] if parent else identifier, "parent": card.parent,
                   "next_step": card.next_step or DEFAULT_NEXT_STEP, "body": f"# {card.title}\n"}
         result = store.create_record(card.type, fields, config.editor_agent)
+        if card.type == "venture" and viewer_record(config, identifier) is None:
+            # Saved, but the viewer cannot see it: the policy needs an all-ventures read grant.
+            return failure("validation", "Venture saved but not visible; give the viewer a \"*\" read grant", 409)
         return JSONResponse({"record": {key: result["record"][key] for key in ("id", "version")},
                              "commit": result["commit"]}, status_code=201)
     except (AuthorizationError, NotFoundError):

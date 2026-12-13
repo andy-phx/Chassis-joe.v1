@@ -29,8 +29,8 @@ Statuses are `planned`, `in_progress`, `blocked`, and `done`.
 
 The UI calls initiatives "projects". Parent chains may not loop (December 2026,
 Andy's request for sub-projects and sub-tasks). The canvas creates cards through
-`POST /api/records` with `type`, `title`, `parent` and optional `status` and
-`next_step`; the server derives `venture`, `owner` ("Unassigned") and a unique ID,
+`POST /api/records` with `type`, `title`, `parent` (none for a venture) and optional
+`status` and `next_step`; the server derives `venture`, `owner` ("Unassigned") and a unique ID,
 and stores "Not set yet." when no next step is given.
 
 Optional fields: `depends_on: []`, `sensitivity: normal | restricted` (default
@@ -89,7 +89,10 @@ move neighbors; the portal's computed parent health does roll up visible status.
 ## C3 and C5: agent identity and tool boundaries
 
 `agents.yaml` defines grants by agent ID, venture ID, and record type. A write
-grant permits reads too. Unknown/empty agents and invalid credentials have no access.
+grant permits reads too. The venture key `"*"` is an explicit grant for every
+venture, including ventures created later; a named venture entry replaces it for
+that venture, and it never lifts clearance. `chassis demo-init` gives the board's
+viewer and editor `"*"` so ventures added from the canvas need no policy edit. Unknown/empty agents and invalid credentials have no access.
 Missing or invalid policy denies all reads and writes. Reload policy and token
 hashes before and under the vault lock. A record's `assigned_agent` never supplies identity.
 Record tools cannot edit the policy file. Policy validation rejects grants other

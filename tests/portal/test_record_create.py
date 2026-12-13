@@ -79,3 +79,37 @@ def test_undo_list_still_loads_after_a_create(writer):
     assert undo.status_code == 200
     # A create is not undone by Undo (it has no earlier version); earlier edits stay undoable.
     assert [e["id"] for e in undo.json()["entries"]] == ["task-launch-offer"]
+
+
+def all_ventures(root):
+    import yaml
+    path = root / "agents.yaml"
+    rules = yaml.safe_load(path.read_text())
+    rules["agents"]["reviewer"]["ventures"] = {"*": {k: "read" for k in ("venture", "initiative", "task")}}
+    rules["agents"]["canvas-editor"]["ventures"] = {"*": {k: "write" for k in ("venture", "initiative", "task")}}
+    path.write_text(yaml.safe_dump(rules))
+    git(root, "add", "agents.yaml")
+    git(root, "commit", "-qm", "Board covers every venture")
+
+
+def test_add_a_venture_and_then_a_project_under_it(writer, editor_config):
+    all_ventures(editor_config.root)
+    response = create(writer, type="venture", title="Simpler AI")
+    assert response.status_code == 201, response.text
+    assert response.json()["record"] == {"id": "venture-simpler-ai", "version": 1}
+    record = read_record(editor_config.root / "records/ventures/venture-simpler-ai.md").record
+    assert (record.venture, record.parent) == ("venture-simpler-ai", None)
+    assert "venture-simpler-ai" in [v["id"] for v in writer.get("/api/snapshot").json()["ventures"]]
+    project = create(writer, type="initiative", title="Launch site", parent="venture-simpler-ai")
+    assert project.status_code == 201, project.text
+
+
+def test_venture_needs_an_all_ventures_grant(writer):
+    # The default test policy names each venture, so a new one cannot be granted.
+    assert create(writer, type="venture", title="Simpler AI").status_code == 404
+
+
+def test_only_ventures_skip_the_parent(writer, editor_config):
+    all_ventures(editor_config.root)
+    assert create(writer, type="task", title="Orphan").status_code == 400
+    assert create(writer, type="venture", title="Nested", parent="venture-acme").status_code == 400
