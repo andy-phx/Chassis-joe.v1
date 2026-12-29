@@ -1,55 +1,68 @@
-# Chassis canvas (Claude-hosted)
+# Chassis canvas (Claude page)
 
-This folder is a port of Joe's React Flow canvas (`frontend/src` on `handoff/andy-transition-2026-11-18`, commit a8dd564) to a private Claude Artifact page, plus everything Andy asked for since. The live page is https://claude.ai/artifact/SEP5j1xLqZpuRm6tmqQe9Y (private to Andy). Nothing outside this folder was changed.
+Live page: https://claude.ai/artifact/SEP5j1xLqZpuRm6tmqQe9Y (private, owner only)
+Live version: 1798136794-9780 (Dec 24, 2026). `chassis-canvas.html` in this folder is that page, byte for byte
+(the Claude host adds its own `<html><head>` shell around it when serving).
 
-`chassis-canvas.html` is the built page, byte-for-byte the live version `1796915095-e75c` (Dec 10, 2026), apart from the small wrapper the artifact host adds.
+Joe's React Flow canvas (handoff branch a8dd564, frontend/src) ported to a Claude Artifact page. The page keeps its data
+in the artifact's own database and asks Claude through the page's `sample` capability.
+Declared capabilities: `{db:{}, user:{}, sample:{}}`, runtime contract 0.2.100.
 
-## What changed from Joe's build
+- src/: Joe's canvas.jsx, nodes.jsx, editor.jsx, command-bar.jsx, commands.js, records.js, place.js (imports pointed at
+  shims/, then extended); main.jsx (db store instead of Joe's HTTP portal); data.js (health rules ported from
+  portal/health.py); create.jsx, tree.js, people.jsx, comments.jsx, homer.js, homer.jsx, items.jsx (new).
 
-Hosting
-- The Python portal/API, MCP connector, git commit per write, Render config and intro audio are not used here. The page reads and writes a Claude Artifact data store (`db`) instead of the HTTP portal, and updates made from chat show on an open page within seconds.
-- Health rules (green / yellow / red) were ported from `portal/health.py` into `src/data.js`. Restricted records stay hidden, as in Joe's portal.
+## Added since the Dec 10 push (commit 5bf3a8c)
+- Floating Homer chat (src/homer.js, src/homer.jsx): one chat box on every view, aware of the open venture. Inside a
+  venture it reads that venture's cards in full (notes, last 5 comments per card); on the main board it reads every
+  venture as an outline. Chat is saved per venture; at 20 unsummarized messages the older ones are condensed into a
+  running summary (decisions, open questions). Read only: it never writes cards.
+- Venture card layout: full-width title band on top (centered, 27px), counts and progress in the middle, Edit, plus
+  and expand at the bottom. Light mode: ventures silver, project cards solid dark navy with light text, tasks red.
+  A color picked on a card still wins. Dark mode keeps the earlier look.
+- Group select: left-drag on empty space draws a selection box (partial overlap), Shift/Cmd-click toggles a card,
+  dragging a selected card moves the group. Pan with the middle mouse button, Ctrl + drag, Space + drag or two-finger
+  scroll. Modifier clicks don't open the edit panel. Tree cards follow their venture and can't be selected alone.
+- Sticky notes, free arrows and card-to-card connectors (src/items.jsx), per board or venture. Buttons stacked on the
+  left above the zoom buttons. Notes: double-click to write, drag corners to resize, text auto-fits the note, five
+  colors. Arrows: drag either end. Connectors: drag from the dots on a card's sides. Delete/Backspace removes the
+  selected notes, arrows and connectors only (never cards). Deleting a card removes its connectors.
+- Layout saving fix: card moves are saved as changes on top of the latest saved layout, one save at a time, with a
+  `saved_at` stamp so an older copy can't move cards back. Panning and zooming are no longer saved.
 
-Features added (Dec 2 to Dec 10, 2026)
-- **Add card:** "+ Add card" button (kind, parent, title, status, next step, blocker, due date).
-- **Mind-map overview:** each venture card folds open to its projects, each project to its tasks. Single click opens the edit panel; double-click opens the venture's own canvas. The venture edit panel lists projects, each foldable to tasks (Asana style).
-- **Plus on every card:** adds the next card down. Venture → project; project → sub-project or task ("a project can live under another project"); task → sub-task. Counts include everything nested.
-- **Editable kind** in the edit panel.
-- **Notes** field on every card.
-- **Color picker** on project cards (custom color wins over the default).
-- **Default light-mode colors:** ventures silver, projects light navy (#4A6FA5), tasks red (#BB2532). Dark mode unchanged.
-- **Delete card** with a confirm that names the card and counts what's under it. Deletes its children and their comments.
-- **People:** a People list (name, email, role), with "This is me" per browser.
-- **Comments:** per-card comments under Notes, with an @ picker of Chassis people. Mentions are stored as user ids. No notifications yet.
+## Data collections (artifact db)
+- `records/<id>`: id, type (venture | initiative | task; initiative shows as "Project"), title, status
+  (planned | in_progress | blocked | done), parent, venture, next_step, owner, due_at (YYYY-MM-DD), blocker_reason,
+  depends_on [task ids], sensitivity (restricted = hidden), body, notes, color, version, created_at, updated_at,
+  updated_by. A project sits under a venture or project; a task under a project or task. When editing from chat, bump
+  `version` and set `updated_at` so an open editor sees the change.
+- `layout/main`: positions {id: {x, y}}, hidden [ids], collapsed [], saved_at; `viewport` is a leftover, no longer written.
+- `users/<id>`: id, name, email, role, version, created_at, updated_at.
+- `comments/<id>`: id, card_id, author (user id), text, mentions [user ids], version, created_at, updated_at.
+- `homer_messages/<id>`: id, scope (venture id or "board"), role (user | homer), text, author, version, created_at, updated_at.
+- `homer_summaries/<scope>`: id, scope, text, through (created_at of the last condensed message), version, created_at, updated_at.
+- `board_items/<id>`: id, kind (note | arrow | link), scope (venture id or "board"), version, created_at, updated_at, plus
+  note: x, y, w, h, text, color; arrow: x1, y1, x2, y2; link: source, target, sourceHandle, targetHandle (node ids;
+  a note's node id is `note:<id>`).
 
-Known gaps
-- Undo doesn't cover kind changes or deletes.
-- The hover strip still says "INITIATIVE" for projects (cosmetic).
-- Who is commenting is a per-browser pick (localStorage key `chassis-me`), not a login. On a real server, swap it for the signed-in user.
+## Build
+1. Lay out a scratch folder `<S>` with:
+   - `<S>/joe/frontend/src/` from Joe's handoff branch (a8dd564): `git archive origin/handoff/andy-transition-2026-11-18 frontend/src | tar -x -C <S>/joe`
+   - `<S>/dl/x/package/dist/style.css` from `@xyflow/react@12.12.1` (`node_modules/@xyflow/react/dist/style.css`)
+2. Bundle the source (bun 1.x), from this folder:
+   `bun build src/main.jsx --format=iife --minify --jsx-runtime=classic --jsx-factory=React.createElement --jsx-fragment=React.Fragment --outfile <S>/build/out/app.js`
+3. `python3 assemble.py <S>` writes `<S>/build/chassis-canvas.html` (inlines Joe's CSS, React Flow CSS, the page CSS in
+   assemble.py and app.js). Libraries load at runtime from cdn.jsdelivr.net: react 18.3.1, react-dom 18.3.1,
+   @xyflow/react 12.12.1, @dagrejs/dagre 3.1.3.
 
-## Data shape (Artifact data store)
+Checked Dec 29, 2026: this procedure reproduces the live page byte for byte.
 
-- `records` collection, doc id = record id. Fields: `id`, `type` (venture | initiative | task; "project" in the UI = initiative), `title`, `status` (planned | in_progress | blocked | done), `parent`, `venture`, `next_step`, `owner`, `due_at` (YYYY-MM-DD), `blocker_reason`, `depends_on` [task ids], `sensitivity` (restricted = hidden), `body`, `notes`, `color` (projects), `version`, `updated_at`, `updated_by`.
-  - Nesting rule (`fitsUnder` in `src/data.js`): project under venture or project; task under project or task.
-  - When editing from outside the page, bump the record's `version` and set `updated_at`, so an open edit panel notices the change.
-- `users` collection: `id`, `name`, `email`, `role`, `version`, `created_at`, `updated_at`.
-- `comments` collection: `id`, `card_id`, `author` (user id), `text`, `mentions` [user ids], `version`, `created_at`, `updated_at`.
-- `layout/main` doc: card positions, hidden cards and viewport, written by the page. Branch positions in the mind-map are computed (`src/tree.js`) and never saved; which trees are open is kept per browser in localStorage.
+`seed.py` turns Joe's markdown records into db write ops (used once, Dec 2).
 
-## Files
-
-- `src/`: Joe's `canvas.jsx`, `nodes.jsx`, `editor.jsx`, `command-bar.jsx`, `commands.js`, `records.js`, `place.js` (imports pointed at `src/shim/`), plus new `main.jsx` (data store wiring), `data.js` (model + health rules), `tree.js` (mind-map), `create.jsx` (add card), `people.jsx`, `comments.jsx`.
-- `src/shim/`: maps `react`, `react-dom`, `@xyflow/react` and `@dagrejs/dagre` imports to the UMD globals.
-- `assemble.py`: inlines Joe's CSS + React Flow CSS + the built JS into one HTML page.
-- `seed.py`: turns Joe's `records/*.md` sample files into data-store writes.
-- `chassis-canvas.html`: the built page.
-
-## How to build
-
-1. Libraries load as UMD from cdn.jsdelivr.net: react 18.3.1, react-dom 18.3.1, @xyflow/react 12.12.1, @dagrejs/dagre 3.1.3.
-2. Bundle:
-   ```
-   bun build src/main.jsx --format=iife --minify --jsx-runtime=classic --jsx-factory=React.createElement --jsx-fragment=React.Fragment --outfile build/app.js
-   ```
-3. Assemble: `python3 assemble.py <scratch-dir>`. It expects a scratch folder holding Joe's repo as `joe/` (for `frontend/src/*.css`), the @xyflow/react package unpacked under `dl/x/package/`, and the bundle in `build/`. Read the top of `assemble.py` for exact paths.
-4. The Dec 10 color change was made directly in `chassis-canvas.html` and mirrored in `assemble.py`; for CSS-only changes you can edit the HTML directly.
+## Known gaps
+- Homer is read only and has no daily debrief yet.
+- Who is commenting is a per-browser pick (localStorage `chassis-me`), not a sign-in. No notifications for @ tags.
+- Undo doesn't cover kind changes, deletes, notes, arrows or connectors.
+- An opened venture doesn't show the venture itself as a parent card at the top.
+- Group select, notes, arrows, connectors and the layout fix were tested in a headless copy, not a real browser.
+- The hover strip can keep a deleted card's details until another card is hovered.

@@ -24,7 +24,7 @@ function layChildren(children, x, y, venture, parentNodeId, expanded, nodes, edg
       // a task is a mini card; one with sub-tasks opens to the right like a branch
       const open = expanded.has(child.id);
       const id = `tree-${child.id}`;
-      nodes.push({ id, type: 'mini', draggable: false,
+      nodes.push({ id, type: 'mini', draggable: false, selectable: false,
         data: { ...cardFrom(child, 'task'), tree: true, root: venture.id, offset: { x, y: cursor }, open } });
       edges.push({ id: `tree-edge-${parentNodeId}-${child.id}`, source: parentNodeId, target: id, data: { kind: 'parent', blocking: false } });
       right = Math.max(right, x + LEAF.width);
@@ -39,7 +39,7 @@ function layChildren(children, x, y, venture, parentNodeId, expanded, nodes, edg
     }
     const open = expanded.has(child.id);
     const id = `tree-${child.id}`;
-    nodes.push({ id, type: 'card', draggable: false,
+    nodes.push({ id, type: 'card', draggable: false, selectable: false,
       data: { ...cardFrom({ ...child, progress: progressOf(child) }, 'initiative'), tree: true, root: venture.id, offset: { x, y: cursor }, open } });
     edges.push({ id: `tree-edge-${parentNodeId}-${child.id}`, source: parentNodeId, target: id, data: { kind: 'parent', blocking: false } });
     right = Math.max(right, x + BRANCH.width);

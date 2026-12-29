@@ -1,5 +1,6 @@
 import { Handle, Position } from './shim/xyflow.js';
 import { activityLabel } from './records.js';
+import { Connectors } from './items.jsx';
 
 function watchers(data) {
   return {
@@ -46,9 +47,9 @@ export function VentureNode({ data }) {
         }
       }}
       {...watchers(data)}>
-      <div className="tile-top"><p className="mono">{data.counts?.initiatives || 0} projects · {data.counts?.tasks || 0} tasks</p>
-        <span className="card-tools"><Plus data={data} what="a project" /><Toggle data={data} label="projects" /></span></div>
-      <div className="row"><h3>{data.title}</h3>
+      <div className="tile-band"><h3>{data.title}</h3></div>
+      <div className="tile-body">
+      <div className="row"><p className="mono tile-counts">{data.counts?.initiatives || 0} projects · {data.counts?.tasks || 0} tasks</p>
         <span className={`blk ${blocked ? 'on' : 'off'}`}><span className="num">{blocked}</span><span className="mono">blocked</span></span></div>
       <div className="seg" aria-hidden="true">
         <i className="c-done" style={{ flex: data.counts?.done || 0 }} />
@@ -58,9 +59,13 @@ export function VentureNode({ data }) {
       <p className="legend"><span><i className="sw c-done" />{data.counts?.done || 0} done</span>
         <span><i className="sw c-blocked" />{blocked} blocked</span>
         <span><i className="sw c-planned" />{open} open</span></p>
-      {data.writes ? <button type="button" className="btn ghost nodrag nopan"
+      <div className="tile-foot">
+  {data.writes ? <button type="button" className="btn ghost nodrag nopan"
         aria-describedby={data.canEdit ? undefined : 'editing-paused'} aria-disabled={data.canEdit ? undefined : true} title={data.canEdit ? undefined : 'Reconnect to edit'} onClick={event => { event.stopPropagation(); if (data.canEdit) data.onEdit(data); }}>Edit</button> : null}
+        <span className="card-tools"><Plus data={data} what="a project" /><Toggle data={data} label="projects" /></span></div>
+      </div>
       <Handle className="tree-handle" type="source" position={Position.Right} isConnectable={false} tabIndex={-1} />
+      <Connectors />
     </div>
   );
 }
@@ -91,6 +96,7 @@ export function CardNode({ data }) {
       {data.writes ? <button type="button" className="btn ghost nodrag nopan"
         aria-describedby={data.canEdit ? undefined : 'editing-paused'} aria-disabled={data.canEdit ? undefined : true} title={data.canEdit ? undefined : 'Reconnect to edit'} onClick={event => { event.stopPropagation(); if (data.canEdit) data.onEdit(data); }}>Edit</button> : null}
       <Handle className="nodrag" type="source" position={Position.Right} isConnectable={data.kind === 'task'} tabIndex={-1} />
+      <Connectors />
     </div>
   );
 }
@@ -107,6 +113,7 @@ export function MiniNode({ data }) {
       <span className="sr">, {String(data.status || '').replaceAll('_', ' ')}</span>
       <span className="card-tools"><Plus data={data} what="a sub-task" /><Toggle data={data} label="sub-tasks" /></span>
       <Handle className="tree-handle" type="source" position={Position.Right} isConnectable={false} tabIndex={-1} />
+      <Connectors />
     </div>
   );
 }

@@ -12,6 +12,7 @@ import { buildModel } from './data.js';
 import { CreateDrawer, slug } from './create.jsx';
 import { PeopleDrawer } from './people.jsx';
 import { Comments } from './comments.jsx';
+import { Homer } from './homer.jsx';
 
 const EMPTY_LAYOUT = { positions: {}, collapsed: [], hidden: [], viewport: { x: 0, y: 0, zoom: 1 } };
 const CONFLICT = 'This card changed before your save landed. Your edit was not saved.';
@@ -48,9 +49,11 @@ function App() {
   const [query, setQuery] = useState(''), [hits, setHits] = useState([]), [hover, setHover] = useState(null);
   const [creating, setCreating] = useState(null);
   const [expanded, setExpanded] = useState(loadOpen);
+  const [items, setItems] = useState([]);
   const [users, setUsers] = useState([]), [comments, setComments] = useState([]), [me, setMe] = useState(loadMe), [peopleOpen, setPeopleOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false), [viewMode, setViewMode] = useState('show-all'), [fitSignal, setFitSignal] = useState(0);
   const dbRef = useRef(null), layoutRef = useRef(EMPTY_LAYOUT), timer = useRef(0), layoutBusy = useRef(false), closeRef = useRef(() => {});
+  const serverLayout = useRef(null), pendingLayout = useRef({ positions: {}, hidden: null }), lastSaved = useRef('');
   const docsRef = useRef([]);
   const canEdit = writes && link === 'live';
 
@@ -83,9 +86,16 @@ function App() {
       stops.push(db.collection('comments').onSnapshot(snap => {
         setComments(snap.docs.filter(d => d.exists).map(d => ({ ...d.data(), id: d.data().id || d.id })));
       }, () => {}));
+      stops.push(db.collection('board_items').onSnapshot(snap => {
+        setItems(snap.docs.filter(d => d.exists).map(d => ({ ...d.data(), id: d.data().id || d.id })));
+      }, () => {}));
       stops.push(db.doc('layout/main').onSnapshot(snap => {
+        const data = snap.exists ? snap.data() : {};
+        serverLayout.current = data;
         if (layoutBusy.current || timer.current) return;
-        const next = snap.exists ? { ...EMPTY_LAYOUT, ...snap.data() } : EMPTY_LAYOUT;
+        // an older copy of the layout arriving after our own save must not move cards back
+        if (lastSaved.current && data.saved_at && data.saved_at < lastSaved.current) return;
+        const next = { ...EMPTY_LAYOUT, ...data };
         layoutRef.current = next; setLayout(next);
       }, () => {}));
     })();
@@ -98,8 +108,9 @@ function App() {
   useEffect(() => {
     function onKey(event) {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setCommandOpen(true); return; }
+      const inHomer = event.target?.closest?.('.homer-panel');
       if (event.key === 'Escape') {
-        if (event.target?.closest?.('[data-mention-open="true"]')) return;
+        if (inHomer || event.target?.closest?.('[data-mention-open="true"]')) return;
         if (commandOpen) { event.preventDefault(); setCommandOpen(false); return; }
         if (peopleOpen) { event.preventDefault(); setPeopleOpen(false); return; }
         if (creating) { event.preventDefault(); setCreating(null); return; }
@@ -107,7 +118,7 @@ function App() {
         if (hits.length) { event.preventDefault(); setHits([]); return; }
         if (readVenture(location.hash)) location.hash = '#/';
       }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z' && !editor && !commandOpen && !peopleOpen && canEdit) { event.preventDefault(); undoLast(); }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z' && !inHomer && !editor && !commandOpen && !peopleOpen && canEdit) { event.preventDefault(); undoLast(); }
     }
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -117,24 +128,43 @@ function App() {
     document.documentElement.dataset.theme = next; setTheme(next);
   }
   function showNotice(text) { setNotice(text); }
-  function persistLayout(next) {
+  // Card positions are saved as changes on top of the latest saved layout, one save at a time,
+  // so a slow save, a late copy or another open window can't put moved cards back where they were.
+  // Panning and zooming are not saved (the board fits itself on open).
+  function persistLayout(next, change) {
     if (!canEdit || !dbRef.current) return;
     layoutRef.current = next; setLayout(next);
+    if (change?.positions) Object.assign(pendingLayout.current.positions, change.positions);
+    if (change?.hidden) pendingLayout.current.hidden = change.hidden;
     clearTimeout(timer.current);
-    timer.current = setTimeout(async () => {
-      timer.current = 0; layoutBusy.current = true;
-      try { await dbRef.current.doc('layout/main').set(clone(layoutRef.current)); }
-      catch (failure) { showNotice('Card positions could not be saved. Try moving the card again.'); }
-      finally { layoutBusy.current = false; }
-    }, 400);
+    timer.current = setTimeout(flushLayout, 400);
   }
-  function onLayout(moved, viewport) {
-    const positions = { ...(layoutRef.current.positions || {}) };
-    for (const node of moved) positions[node.id] = roundPoint(node.position);
-    persistLayout({ ...layoutRef.current, positions, viewport });
+  async function flushLayout() {
+    timer.current = 0;
+    // wait for the saved layout to load first, so a save never starts from an empty one
+    if (layoutBusy.current || !serverLayout.current) { timer.current = setTimeout(flushLayout, 250); return; }
+    const { positions, hidden } = pendingLayout.current;
+    if (!Object.keys(positions).length && !hidden) return;
+    pendingLayout.current = { positions: {}, hidden: null };
+    const base = serverLayout.current || {};
+    const savedAt = new Date().toISOString();
+    const doc = { ...EMPTY_LAYOUT, ...base, positions: { ...(base.positions || {}), ...positions }, hidden: hidden || base.hidden || [], saved_at: savedAt };
+    lastSaved.current = savedAt; layoutBusy.current = true;
+    try { await dbRef.current.doc('layout/main').set(clone(doc)); serverLayout.current = doc; }
+    catch (failure) {
+      pendingLayout.current = { positions: { ...positions, ...pendingLayout.current.positions }, hidden: pendingLayout.current.hidden || hidden };
+      showNotice('Card positions could not be saved. Try moving the card again.');
+    } finally { layoutBusy.current = false; }
+  }
+  function onLayout(moved) {
+    if (!moved.length) return;
+    const positions = { ...(layoutRef.current.positions || {}) }, change = {};
+    for (const node of moved) positions[node.id] = change[node.id] = roundPoint(node.position);
+    persistLayout({ ...layoutRef.current, positions }, { positions: change });
   }
   function hideCard(id) {
-    persistLayout({ ...layoutRef.current, hidden: [...new Set([...(layoutRef.current.hidden || []), id])].sort() });
+    const hidden = [...new Set([...(layoutRef.current.hidden || []), id])].sort();
+    persistLayout({ ...layoutRef.current, hidden }, { hidden });
   }
   async function writeRecord(id, changes, expected) {
     const current = docsRef.current.find(doc => doc.id === id);
@@ -220,6 +250,8 @@ function App() {
     const ids = [...descendants(record.id).reverse(), record.id];
     for (const id of ids) await dbRef.current.doc(`records/${id}`).delete();
     for (const comment of comments.filter(c => ids.includes(c.card_id))) await dbRef.current.doc(`comments/${comment.id}`).delete();
+    for (const item of items.filter(i => ids.includes(i.scope) || (i.kind === 'link' && (ids.includes(i.source) || ids.includes(i.target)))))
+      await dbRef.current.doc(`board_items/${item.id}`).delete();
     setUndo(stack => stack.filter(entry => !ids.includes(entry.id)));
     setEditor(null); setFieldMessage(''); setConflict(null); setHover(null);
     showNotice(`Deleted "${record.title}"${ids.length > 1 ? ` and ${ids.length - 1} ${ids.length === 2 ? 'card' : 'cards'} under it` : ''}.`);
@@ -274,6 +306,29 @@ function App() {
     const now = new Date().toISOString();
     await dbRef.current.doc(`comments/${id}`).set({ id, card_id: cardId, author: fields.author, text: fields.text,
       mentions: fields.mentions, version: 1, created_at: now, updated_at: now });
+  }
+  // Sticky notes, free arrows and connectors (board_items), each kept with the view it was drawn in.
+  async function addItem(fields) {
+    try {
+      requireStore();
+      const id = newId(fields.kind), now = new Date().toISOString();
+      await dbRef.current.doc(`board_items/${id}`).set({ ...fields, id, scope: ventureId && detail ? ventureId : 'board', version: 1, created_at: now, updated_at: now });
+    } catch (failure) { showNotice(failure?.message || 'That was not saved. Try again.'); }
+  }
+  async function updateItem(item, changes) {
+    try {
+      requireStore();
+      await dbRef.current.doc(`board_items/${item.id}`).update({ ...changes, version: (item.version || 0) + 1, updated_at: new Date().toISOString() });
+    } catch (failure) { showNotice(failure?.message || 'That change was not saved. Try again.'); }
+  }
+  async function removeItem(item) {
+    try {
+      requireStore();
+      await dbRef.current.doc(`board_items/${item.id}`).delete();
+      // a note's connectors go with it
+      if (item.kind === 'note') for (const link of items.filter(i => i.kind === 'link' && (i.source === `note:${item.id}` || i.target === `note:${item.id}`)))
+        await dbRef.current.doc(`board_items/${link.id}`).delete();
+    } catch (failure) { showNotice(failure?.message || 'That was not deleted. Try again.'); }
   }
   async function deleteComment(comment) {
     requireStore();
@@ -407,7 +462,8 @@ function App() {
   }
   function showHidden() {
     const back = new Set(hiddenHere.map(node => node.id));
-    persistLayout({ ...layoutRef.current, hidden: (layoutRef.current.hidden || []).filter(id => !back.has(id)) });
+    const hidden = (layoutRef.current.hidden || []).filter(id => !back.has(id));
+    persistLayout({ ...layoutRef.current, hidden }, { hidden });
   }
   useEffect(() => {
     if (editor || !focusId) return undefined;
@@ -458,7 +514,8 @@ function App() {
         : ventureMissing ? <section className="panel empty"><h2>That venture isn't here</h2><p>It may have been renamed or removed.</p><button className="btn" onClick={() => { location.hash = '#/'; }}>Back to all</button></section>
         : !store.ventures.length ? <section className="panel empty"><h2>No ventures yet</h2><p>Add your first venture with the Add card button, or ask Claude in chat to add one.</p>{canEdit ? <button className="btn" type="button" onClick={openCreate}>+ Add card</button> : null}</section>
         : model ? <Canvas onPausedMove={() => showNotice('Moving cards is paused until the store reconnects.')}
-            model={model} layout={layout} writes={writes} canEdit={canEdit} fitSignal={fitSignal} onLayout={onLayout} onOpen={id => { location.hash = `#/v/${id}`; }} onEdit={openEdit} onHover={setHover} onClear={() => setHover(null)} onHide={hideCard} onLink={linkCards} onToggle={toggleTree} onAdd={openAddUnder} /> : null}
+            model={model} layout={layout} writes={writes} canEdit={canEdit} fitSignal={fitSignal} onLayout={onLayout} onOpen={id => { location.hash = `#/v/${id}`; }} onEdit={openEdit} onHover={setHover} onClear={() => setHover(null)} onHide={hideCard} onLink={linkCards} onToggle={toggleTree} onAdd={openAddUnder}
+            items={items} scope={ventureId && detail ? ventureId : 'board'} onItemAdd={addItem} onItemUpdate={updateItem} onItemRemove={removeItem} /> : null}
       </div>
     </main>
     {editor ? <Editor key={`${generation}-${editor.id}`} record={editor} comments={commentsFor(editor)} outline={childrenOf(editor)} {...editorContext(editor)}
@@ -466,6 +523,8 @@ function App() {
     {peopleOpen ? <PeopleDrawer users={users} me={me} canEdit={canEdit} onClose={() => setPeopleOpen(false)} onAdd={addUser}
       onUpdate={updateUser} onRemove={removeUser} onPickMe={pickMe} /> : null}
     {creating ? <CreateDrawer options={creating.options} defaults={creating.defaults} onClose={() => setCreating(null)} onCreate={createCard} /> : null}
+    {docs && link !== 'none' ? <Homer db={link === 'live' ? dbRef.current : null} store={store} scope={ventureId && detail ? ventureId : 'board'}
+      ventureTitle={detail?.venture.title} comments={comments} users={users} me={me} canEdit={canEdit} /> : null}
     <CommandBar open={commandOpen} ventures={store.ventures} onClose={() => setCommandOpen(false)} onRun={runIntent} /></>;
 }
 createRoot(document.getElementById('root')).render(<App/>);
