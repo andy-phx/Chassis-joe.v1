@@ -1,0 +1,1327 @@
+<title>Chassis Canvas</title>
+<meta name="color-scheme" content="dark light">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* this gets exported as style.css and can be used for the default theming */
+/* these are the necessary styles for React/Svelte Flow, they get used by base.css and style.css */
+.react-flow {
+  direction: ltr;
+
+  --xy-edge-stroke-default: #b1b1b7;
+  --xy-edge-stroke-width-default: 1;
+  --xy-edge-stroke-selected-default: #555;
+
+  --xy-connectionline-stroke-default: #b1b1b7;
+  --xy-connectionline-stroke-width-default: 1;
+
+  --xy-attribution-background-color-default: rgba(255, 255, 255, 0.5);
+
+  --xy-minimap-background-color-default: #fff;
+  --xy-minimap-mask-background-color-default: rgba(240, 240, 240, 0.6);
+  --xy-minimap-mask-stroke-color-default: transparent;
+  --xy-minimap-mask-stroke-width-default: 1;
+  --xy-minimap-node-background-color-default: #e2e2e2;
+  --xy-minimap-node-stroke-color-default: transparent;
+  --xy-minimap-node-stroke-width-default: 2;
+
+  --xy-background-color-default: transparent;
+  --xy-background-pattern-dots-color-default: #91919a;
+  --xy-background-pattern-lines-color-default: #eee;
+  --xy-background-pattern-cross-color-default: #e2e2e2;
+  background-color: var(--xy-background-color, var(--xy-background-color-default));
+  --xy-node-color-default: inherit;
+  --xy-node-border-default: 1px solid #1a192b;
+  --xy-node-background-color-default: #fff;
+  --xy-node-group-background-color-default: rgba(240, 240, 240, 0.25);
+  --xy-node-boxshadow-hover-default: 0 1px 4px 1px rgba(0, 0, 0, 0.08);
+  --xy-node-boxshadow-selected-default: 0 0 0 0.5px #1a192b;
+  --xy-node-border-radius-default: 3px;
+
+  --xy-handle-background-color-default: #1a192b;
+  --xy-handle-border-color-default: #fff;
+
+  --xy-selection-background-color-default: rgba(0, 89, 220, 0.08);
+  --xy-selection-border-default: 1px dotted rgba(0, 89, 220, 0.8);
+
+  --xy-controls-button-background-color-default: #fefefe;
+  --xy-controls-button-background-color-hover-default: #f4f4f4;
+  --xy-controls-button-color-default: inherit;
+  --xy-controls-button-color-hover-default: inherit;
+  --xy-controls-button-border-color-default: #eee;
+  --xy-controls-box-shadow-default: 0 0 2px 1px rgba(0, 0, 0, 0.08);
+
+  --xy-edge-label-background-color-default: #ffffff;
+  --xy-edge-label-color-default: inherit;
+  --xy-resize-background-color-default: #3367d9;
+}
+.react-flow.dark {
+  --xy-edge-stroke-default: #3e3e3e;
+  --xy-edge-stroke-width-default: 1;
+  --xy-edge-stroke-selected-default: #727272;
+
+  --xy-connectionline-stroke-default: #b1b1b7;
+  --xy-connectionline-stroke-width-default: 1;
+
+  --xy-attribution-background-color-default: rgba(150, 150, 150, 0.25);
+
+  --xy-minimap-background-color-default: #141414;
+  --xy-minimap-mask-background-color-default: rgba(60, 60, 60, 0.6);
+  --xy-minimap-mask-stroke-color-default: transparent;
+  --xy-minimap-mask-stroke-width-default: 1;
+  --xy-minimap-node-background-color-default: #2b2b2b;
+  --xy-minimap-node-stroke-color-default: transparent;
+  --xy-minimap-node-stroke-width-default: 2;
+
+  --xy-background-color-default: #141414;
+  --xy-background-pattern-dots-color-default: #555;
+  --xy-background-pattern-lines-color-default: #333;
+  --xy-background-pattern-cross-color-default: #333;
+  --xy-node-color-default: #f8f8f8;
+  --xy-node-border-default: 1px solid #3c3c3c;
+  --xy-node-background-color-default: #1e1e1e;
+  --xy-node-group-background-color-default: rgba(240, 240, 240, 0.25);
+  --xy-node-boxshadow-hover-default: 0 1px 4px 1px rgba(255, 255, 255, 0.08);
+  --xy-node-boxshadow-selected-default: 0 0 0 0.5px #999;
+
+  --xy-handle-background-color-default: #bebebe;
+  --xy-handle-border-color-default: #1e1e1e;
+
+  --xy-selection-background-color-default: rgba(200, 200, 220, 0.08);
+  --xy-selection-border-default: 1px dotted rgba(200, 200, 220, 0.8);
+
+  --xy-controls-button-background-color-default: #2b2b2b;
+  --xy-controls-button-background-color-hover-default: #3e3e3e;
+  --xy-controls-button-color-default: #f8f8f8;
+  --xy-controls-button-color-hover-default: #fff;
+  --xy-controls-button-border-color-default: #5b5b5b;
+  --xy-controls-box-shadow-default: 0 0 2px 1px rgba(0, 0, 0, 0.08);
+
+  --xy-edge-label-background-color-default: #141414;
+  --xy-edge-label-color-default: #f8f8f8;
+}
+.react-flow__background {
+  background-color: var(--xy-background-color-props, var(--xy-background-color, var(--xy-background-color-default)));
+  pointer-events: none;
+  z-index: -1;
+}
+.react-flow__container {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  top: 0;
+  left: 0;
+}
+.react-flow__pane {
+  z-index: 1;
+  touch-action: none;
+}
+.react-flow__pane.draggable {
+    cursor: grab;
+  }
+.react-flow__pane.dragging {
+    cursor: grabbing;
+  }
+.react-flow__pane.selection {
+    cursor: pointer;
+  }
+.react-flow__viewport {
+  transform-origin: 0 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.react-flow__renderer {
+  z-index: 4;
+}
+.react-flow__selection {
+  z-index: 6;
+}
+.react-flow__nodesselection-rect:focus,
+.react-flow__nodesselection-rect:focus-visible {
+  outline: none;
+}
+.react-flow__edge-path {
+  stroke: var(--xy-edge-stroke, var(--xy-edge-stroke-default));
+  stroke-width: var(--xy-edge-stroke-width, var(--xy-edge-stroke-width-default));
+  fill: none;
+}
+.react-flow__connection-path {
+  stroke: var(--xy-connectionline-stroke, var(--xy-connectionline-stroke-default));
+  stroke-width: var(--xy-connectionline-stroke-width, var(--xy-connectionline-stroke-width-default));
+  fill: none;
+}
+.react-flow .react-flow__edges {
+  position: absolute;
+}
+.react-flow .react-flow__edges svg {
+    overflow: visible;
+    position: absolute;
+    pointer-events: none;
+  }
+.react-flow__edge {
+  pointer-events: visibleStroke;
+}
+.react-flow__edge.selectable {
+    cursor: pointer;
+  }
+.react-flow__edge.animated path {
+    stroke-dasharray: 5;
+    animation: dashdraw 0.5s linear infinite;
+  }
+.react-flow__edge.animated path.react-flow__edge-interaction {
+    stroke-dasharray: none;
+    animation: none;
+  }
+.react-flow__edge.inactive {
+    pointer-events: none;
+  }
+.react-flow__edge.selected,
+  .react-flow__edge:focus,
+  .react-flow__edge:focus-visible {
+    outline: none;
+  }
+.react-flow__edge.selected .react-flow__edge-path,
+  .react-flow__edge.selectable:focus .react-flow__edge-path,
+  .react-flow__edge.selectable:focus-visible .react-flow__edge-path {
+    stroke: var(--xy-edge-stroke-selected, var(--xy-edge-stroke-selected-default));
+  }
+.react-flow__edge-textwrapper {
+    pointer-events: all;
+  }
+.react-flow__edge .react-flow__edge-text {
+    pointer-events: none;
+    -webkit-user-select: none;
+       -moz-user-select: none;
+            user-select: none;
+  }
+/* Arrowhead marker styles - use CSS custom properties as default */
+.react-flow__arrowhead polyline {
+  stroke: var(--xy-edge-stroke, var(--xy-edge-stroke-default));
+}
+.react-flow__arrowhead polyline.arrowclosed {
+  fill: var(--xy-edge-stroke, var(--xy-edge-stroke-default));
+}
+.react-flow__connection {
+  pointer-events: none;
+}
+.react-flow__connection .animated {
+    stroke-dasharray: 5;
+    animation: dashdraw 0.5s linear infinite;
+  }
+svg.react-flow__connectionline {
+  z-index: 1001;
+  overflow: visible;
+  position: absolute;
+}
+.react-flow__nodes {
+  pointer-events: none;
+  transform-origin: 0 0;
+}
+.react-flow__node {
+  position: absolute;
+  -webkit-user-select: none;
+     -moz-user-select: none;
+          user-select: none;
+  pointer-events: all;
+  transform-origin: 0 0;
+  box-sizing: border-box;
+  cursor: default;
+}
+.react-flow__node.selectable {
+    cursor: pointer;
+  }
+.react-flow__node.draggable {
+    cursor: grab;
+    pointer-events: all;
+  }
+.react-flow__node.draggable.dragging {
+      cursor: grabbing;
+    }
+.react-flow__nodesselection {
+  z-index: 3;
+  transform-origin: left top;
+  pointer-events: none;
+}
+.react-flow__nodesselection-rect {
+    position: absolute;
+    pointer-events: all;
+    cursor: grab;
+  }
+.react-flow__handle {
+  position: absolute;
+  pointer-events: none;
+  min-width: 5px;
+  min-height: 5px;
+  width: 6px;
+  height: 6px;
+  background-color: var(--xy-handle-background-color, var(--xy-handle-background-color-default));
+  border: 1px solid var(--xy-handle-border-color, var(--xy-handle-border-color-default));
+  border-radius: 100%;
+}
+.react-flow__handle.connectingfrom {
+    pointer-events: all;
+  }
+.react-flow__handle.connectionindicator {
+    pointer-events: all;
+    cursor: crosshair;
+  }
+.react-flow__handle-bottom {
+    top: auto;
+    left: 50%;
+    bottom: 0;
+    transform: translate(-50%, 50%);
+  }
+.react-flow__handle-top {
+    top: 0;
+    left: 50%;
+    transform: translate(-50%, -50%);
+  }
+.react-flow__handle-left {
+    top: 50%;
+    left: 0;
+    transform: translate(-50%, -50%);
+  }
+.react-flow__handle-right {
+    top: 50%;
+    right: 0;
+    transform: translate(50%, -50%);
+  }
+.react-flow__edgeupdater {
+  cursor: move;
+  pointer-events: all;
+}
+.react-flow__pane.selection .react-flow__panel {
+  pointer-events: none;
+}
+.react-flow__panel {
+  position: absolute;
+  z-index: 5;
+  margin: 15px;
+}
+.react-flow__panel.top {
+    top: 0;
+  }
+.react-flow__panel.bottom {
+    bottom: 0;
+  }
+.react-flow__panel.top.center, .react-flow__panel.bottom.center {
+      left: 50%;
+      transform: translateX(-15px) translateX(-50%);
+    }
+.react-flow__panel.left {
+    left: 0;
+  }
+.react-flow__panel.right {
+    right: 0;
+  }
+.react-flow__panel.left.center, .react-flow__panel.right.center {
+      top: 50%;
+      transform: translateY(-15px) translateY(-50%);
+    }
+.react-flow__attribution {
+  font-size: 10px;
+  background: var(--xy-attribution-background-color, var(--xy-attribution-background-color-default));
+  padding: 2px 3px;
+  margin: 0;
+}
+.react-flow__attribution a {
+    text-decoration: none;
+    color: #999;
+  }
+@keyframes dashdraw {
+  from {
+    stroke-dashoffset: 10;
+  }
+}
+.react-flow__edgelabel-renderer {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  -webkit-user-select: none;
+     -moz-user-select: none;
+          user-select: none;
+  left: 0;
+  top: 0;
+}
+.react-flow__viewport-portal {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  left: 0;
+  top: 0;
+  -webkit-user-select: none;
+     -moz-user-select: none;
+          user-select: none;
+}
+.react-flow__minimap {
+  background: var(
+    --xy-minimap-background-color-props,
+    var(--xy-minimap-background-color, var(--xy-minimap-background-color-default))
+  );
+}
+.react-flow__minimap-svg {
+    display: block;
+  }
+.react-flow__minimap-mask {
+    fill: var(
+      --xy-minimap-mask-background-color-props,
+      var(--xy-minimap-mask-background-color, var(--xy-minimap-mask-background-color-default))
+    );
+    stroke: var(
+      --xy-minimap-mask-stroke-color-props,
+      var(--xy-minimap-mask-stroke-color, var(--xy-minimap-mask-stroke-color-default))
+    );
+    stroke-width: var(
+      --xy-minimap-mask-stroke-width-props,
+      var(--xy-minimap-mask-stroke-width, var(--xy-minimap-mask-stroke-width-default))
+    );
+  }
+.react-flow__minimap-node {
+    fill: var(
+      --xy-minimap-node-background-color-props,
+      var(--xy-minimap-node-background-color, var(--xy-minimap-node-background-color-default))
+    );
+    stroke: var(
+      --xy-minimap-node-stroke-color-props,
+      var(--xy-minimap-node-stroke-color, var(--xy-minimap-node-stroke-color-default))
+    );
+    stroke-width: var(
+      --xy-minimap-node-stroke-width-props,
+      var(--xy-minimap-node-stroke-width, var(--xy-minimap-node-stroke-width-default))
+    );
+  }
+.react-flow__background-pattern.dots {
+    fill: var(
+      --xy-background-pattern-color-props,
+      var(--xy-background-pattern-color, var(--xy-background-pattern-dots-color-default))
+    );
+  }
+.react-flow__background-pattern.lines {
+    stroke: var(
+      --xy-background-pattern-color-props,
+      var(--xy-background-pattern-color, var(--xy-background-pattern-lines-color-default))
+    );
+  }
+.react-flow__background-pattern.cross {
+    stroke: var(
+      --xy-background-pattern-color-props,
+      var(--xy-background-pattern-color, var(--xy-background-pattern-cross-color-default))
+    );
+  }
+.react-flow__controls {
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--xy-controls-box-shadow, var(--xy-controls-box-shadow-default));
+}
+.react-flow__controls.horizontal {
+    flex-direction: row;
+  }
+.react-flow__controls-button {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 26px;
+    width: 26px;
+    padding: 4px;
+    border: none;
+    background: var(--xy-controls-button-background-color, var(--xy-controls-button-background-color-default));
+    border-bottom: 1px solid
+      var(
+        --xy-controls-button-border-color-props,
+        var(--xy-controls-button-border-color, var(--xy-controls-button-border-color-default))
+      );
+    color: var(
+      --xy-controls-button-color-props,
+      var(--xy-controls-button-color, var(--xy-controls-button-color-default))
+    );
+    cursor: pointer;
+    -webkit-user-select: none;
+       -moz-user-select: none;
+            user-select: none;
+  }
+.react-flow__controls-button svg {
+      width: 100%;
+      max-width: 12px;
+      max-height: 12px;
+      fill: currentColor;
+    }
+.react-flow__edge.updating .react-flow__edge-path {
+      stroke: #777;
+    }
+.react-flow__edge-text {
+    font-size: 10px;
+  }
+.react-flow__node.selectable:focus,
+  .react-flow__node.selectable:focus-visible {
+    outline: none;
+  }
+.react-flow__node-input,
+.react-flow__node-default,
+.react-flow__node-output,
+.react-flow__node-group {
+  padding: 10px;
+  border-radius: var(--xy-node-border-radius, var(--xy-node-border-radius-default));
+  width: 150px;
+  font-size: 12px;
+  color: var(--xy-node-color, var(--xy-node-color-default));
+  text-align: center;
+  border: var(--xy-node-border, var(--xy-node-border-default));
+  background-color: var(--xy-node-background-color, var(--xy-node-background-color-default));
+}
+.react-flow__node-input.selectable:hover, .react-flow__node-default.selectable:hover, .react-flow__node-output.selectable:hover, .react-flow__node-group.selectable:hover {
+      box-shadow: var(--xy-node-boxshadow-hover, var(--xy-node-boxshadow-hover-default));
+    }
+.react-flow__node-input.selectable.selected,
+    .react-flow__node-input.selectable:focus,
+    .react-flow__node-input.selectable:focus-visible,
+    .react-flow__node-default.selectable.selected,
+    .react-flow__node-default.selectable:focus,
+    .react-flow__node-default.selectable:focus-visible,
+    .react-flow__node-output.selectable.selected,
+    .react-flow__node-output.selectable:focus,
+    .react-flow__node-output.selectable:focus-visible,
+    .react-flow__node-group.selectable.selected,
+    .react-flow__node-group.selectable:focus,
+    .react-flow__node-group.selectable:focus-visible {
+      box-shadow: var(--xy-node-boxshadow-selected, var(--xy-node-boxshadow-selected-default));
+    }
+.react-flow__node-group {
+  background-color: var(--xy-node-group-background-color, var(--xy-node-group-background-color-default));
+}
+.react-flow__nodesselection-rect,
+.react-flow__selection {
+  background: var(--xy-selection-background-color, var(--xy-selection-background-color-default));
+  border: var(--xy-selection-border, var(--xy-selection-border-default));
+}
+.react-flow__nodesselection-rect:focus,
+  .react-flow__nodesselection-rect:focus-visible,
+  .react-flow__selection:focus,
+  .react-flow__selection:focus-visible {
+    outline: none;
+  }
+.react-flow__controls-button:hover {
+      background: var(
+        --xy-controls-button-background-color-hover-props,
+        var(--xy-controls-button-background-color-hover, var(--xy-controls-button-background-color-hover-default))
+      );
+      color: var(
+        --xy-controls-button-color-hover-props,
+        var(--xy-controls-button-color-hover, var(--xy-controls-button-color-hover-default))
+      );
+    }
+.react-flow__controls-button:disabled {
+      pointer-events: none;
+    }
+.react-flow__controls-button:disabled svg {
+        fill-opacity: 0.4;
+      }
+.react-flow__controls-button:last-child {
+    border-bottom: none;
+  }
+.react-flow__controls.horizontal .react-flow__controls-button {
+    border-bottom: none;
+    border-right: 1px solid
+      var(
+        --xy-controls-button-border-color-props,
+        var(--xy-controls-button-border-color, var(--xy-controls-button-border-color-default))
+      );
+  }
+.react-flow__controls.horizontal .react-flow__controls-button:last-child {
+    border-right: none;
+  }
+.react-flow__resize-control {
+  position: absolute;
+}
+.react-flow__resize-control.left,
+.react-flow__resize-control.right {
+  cursor: ew-resize;
+}
+.react-flow__resize-control.top,
+.react-flow__resize-control.bottom {
+  cursor: ns-resize;
+}
+.react-flow__resize-control.top.left,
+.react-flow__resize-control.bottom.right {
+  cursor: nwse-resize;
+}
+.react-flow__resize-control.bottom.left,
+.react-flow__resize-control.top.right {
+  cursor: nesw-resize;
+}
+/* handle styles */
+.react-flow__resize-control.handle {
+  width: 5px;
+  height: 5px;
+  border: 1px solid #fff;
+  border-radius: 1px;
+  background-color: var(--xy-resize-background-color, var(--xy-resize-background-color-default));
+  translate: -50% -50%;
+}
+.react-flow__resize-control.handle.left {
+  left: 0;
+  top: 50%;
+}
+.react-flow__resize-control.handle.right {
+  left: 100%;
+  top: 50%;
+}
+.react-flow__resize-control.handle.top {
+  left: 50%;
+  top: 0;
+}
+.react-flow__resize-control.handle.bottom {
+  left: 50%;
+  top: 100%;
+}
+.react-flow__resize-control.handle.top.left {
+  left: 0;
+}
+.react-flow__resize-control.handle.bottom.left {
+  left: 0;
+}
+.react-flow__resize-control.handle.top.right {
+  left: 100%;
+}
+.react-flow__resize-control.handle.bottom.right {
+  left: 100%;
+}
+/* line styles */
+.react-flow__resize-control.line {
+  border-color: var(--xy-resize-background-color, var(--xy-resize-background-color-default));
+  border-width: 0;
+  border-style: solid;
+}
+.react-flow__resize-control.line.left,
+.react-flow__resize-control.line.right {
+  width: 1px;
+  transform: translate(-50%, 0);
+  top: 0;
+  height: 100%;
+}
+.react-flow__resize-control.line.left {
+  left: 0;
+  border-left-width: 1px;
+}
+.react-flow__resize-control.line.right {
+  left: 100%;
+  border-right-width: 1px;
+}
+.react-flow__resize-control.line.top,
+.react-flow__resize-control.line.bottom {
+  height: 1px;
+  transform: translate(0, -50%);
+  left: 0;
+  width: 100%;
+}
+.react-flow__resize-control.line.top {
+  top: 0;
+  border-top-width: 1px;
+}
+.react-flow__resize-control.line.bottom {
+  border-bottom-width: 1px;
+  top: 100%;
+}
+.react-flow__edge-textbg {
+  fill: var(--xy-edge-label-background-color, var(--xy-edge-label-background-color-default));
+}
+.react-flow__edge-text {
+  fill: var(--xy-edge-label-color, var(--xy-edge-label-color-default));
+}
+
+/* Copied visual CSS from the approved 2026-11-17 source pack. */
+
+/* ============================================================
+   CHASSIS DESIGN TOKENS (mirrored in tokens.json -> themes.dark / themes.light)
+   Both themes override the SAME variable names. Every ratio below is computed by
+   tools/contrast.py (WCAG 2.x relative luminance) against the real composited
+   background: card = glass panel over the page. Run: python3 tools/contrast.py
+
+   DARK  page #05080E | card #0D1521 | raise #132033 | drawer #0C1522
+   --text   #E7EEF6  17.14 page | 15.67 card | 14.01 raise | 15.67 drawer
+   --text-2 #A3B4C7   9.46 page |  8.65 card |  7.73 raise |  8.65 drawer
+   --text-3 #7D92A9   6.26 page |  5.72 card |  5.11 raise |  5.72 drawer
+   --cyan   #43E3FF  13.05 page | 11.93 card | 10.66 raise | 11.93 drawer
+   --amber  #FFB547  11.41 page | 10.43 card |  9.32 raise | 10.43 drawer
+   --red    #FF6B70   7.24 page |  6.62 card |  5.92 raise |  6.62 drawer
+   --green  #4BE3A0  12.21 page | 11.16 card |  9.98 raise | 11.16 drawer
+   --slate  #93A4BC   7.90 page |  7.22 card |  6.46 raise |  7.22 drawer
+   pills (text on 14% own tint over card): cyan 8.75 | amber 8.00 | red 5.52 | green 8.32 | slate 5.77
+   button #05080E on cyan 13.05 | restricted amber on stripe 9.41
+   LOWEST DARK: 5.11 (text-3 on raise). Bars/focus rings need 3:1; all pass.
+
+   LIGHT  page #EAEFF5 | card #FAFCFD | raise #E2E8F0 | drawer #F6F8FB
+   --text   #0A1A2F  15.11 page | 16.98 card | 14.18 raise | 16.43 drawer
+   --text-2 #33455D   8.45 page |  9.49 card |  7.92 raise |  9.18 drawer
+   --text-3 #4F6077   5.55 page |  6.24 card |  5.21 raise |  6.03 drawer
+   --cyan   #086C93   5.08 page |  5.71 card |  4.76 raise |  5.52 drawer
+   --amber  #8A5200   5.52 page |  6.21 card |  5.18 raise |  6.00 drawer
+   --red    #BB2532   5.31 page |  5.96 card |  4.98 raise |  5.77 drawer
+   --green  #0A7044   5.32 page |  5.98 card |  4.99 raise |  5.78 drawer
+   --slate  #55667F   5.05 page |  5.68 card |  4.74 raise |  5.49 drawer
+   pills (text on 11% own tint over card): cyan 4.87 | amber 5.29 | red 4.98 | green 5.11 | slate 4.92
+   button #FFFFFF on cyan 5.87 | restricted amber on stripe 5.52
+   LOWEST LIGHT: 4.74 (slate on raise). Bars/focus rings need 3:1; all pass.
+
+   Hairlines and glows are decorative only, never the sole carrier of meaning.
+   ============================================================ */
+:root{
+  --font-display:"Chakra Petch",ui-sans-serif,sans-serif;
+  --font-body:"IBM Plex Sans",ui-sans-serif,system-ui,sans-serif;
+  --font-mono:"JetBrains Mono",ui-monospace,monospace;
+  --fs-micro:11px; --fs-sm:13px; --fs-body:15px; --fs-lg:18px; --fs-xl:24px; --fs-num:44px;
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px; --sp-6:32px; --sp-7:48px;
+  --r-sm:6px; --r-md:10px; --r-lg:14px; --r-pill:999px;
+  --ease:cubic-bezier(.2,.8,.2,1); --dur-fast:140ms; --dur:260ms; --dur-slow:520ms;
+}
+:root,:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg-0:#05080E; --bg-1:#0A111B; --panel:#0E1724; --raise:#132033; --drawer:#0C1522;
+  --glass:rgba(14,23,36,.86); --ask-bg:rgba(10,17,27,.92);
+  --header-bg:linear-gradient(180deg,rgba(5,8,14,.96),rgba(5,8,14,.82));
+  --line:rgba(120,180,220,.14); --line-strong:rgba(120,180,220,.28);
+  --text:#E7EEF6; --text-2:#A3B4C7; --text-3:#7D92A9;
+  --cyan:#43E3FF; --amber:#FFB547; --red:#FF6B70; --green:#4BE3A0; --slate:#93A4BC;
+  --on-accent:#05080E; --bar-hi:#8AF0FF; --tint:14%; --stripe:6%; --glow-a:35%;
+  --glow-cyan:0 0 0 1px rgba(67,227,255,.35),0 0 24px rgba(67,227,255,.18);
+  --glow-red:0 0 0 1px rgba(255,107,112,.45),0 0 22px rgba(255,107,112,.2);
+  --elev-1:0 1px 0 rgba(255,255,255,.04) inset,0 8px 24px rgba(0,0,0,.35);
+  --elev-2:0 1px 0 rgba(255,255,255,.05) inset,0 18px 48px rgba(0,0,0,.55);
+  --scan:rgba(255,255,255,.018); --sheen:rgba(67,227,255,.06);
+  --bg-glow-a:rgba(67,227,255,.10); --bg-glow-b:rgba(255,181,71,.05);
+  --scrim:rgba(2,4,8,.55); --lane-bg:rgba(10,17,27,.4); --mask-a:#132033; --mask-b:#1B2A40;
+  --glare:rgba(67,227,255,.16); --tick-a:.55; --shimmer:rgba(255,255,255,.18);
+}
+:root[data-theme="light"]{
+  color-scheme:light;
+  --bg-0:#EAEFF5; --bg-1:#F3F6F9; --panel:#FBFCFD; --raise:#E2E8F0; --drawer:#F6F8FB;
+  --glass:rgba(253,254,255,.84); --ask-bg:rgba(251,252,254,.94);
+  --header-bg:linear-gradient(180deg,rgba(243,246,249,.96),rgba(243,246,249,.84));
+  --line:rgba(30,70,120,.07); --line-strong:rgba(30,70,120,.17);
+  --text:#0A1A2F; --text-2:#33455D; --text-3:#4F6077;
+  --cyan:#086C93; --amber:#8A5200; --red:#BB2532; --green:#0A7044; --slate:#55667F;
+  --on-accent:#FFFFFF; --bar-hi:#1E9BC8; --tint:11%; --stripe:8%; --glow-a:0%;
+  --glow-cyan:0 0 0 1px rgba(8,108,147,.38),0 10px 30px rgba(8,108,147,.16);
+  --glow-red:0 0 0 1px rgba(187,37,50,.42),0 10px 28px rgba(187,37,50,.14);
+  --elev-1:0 1px 0 rgba(255,255,255,.95) inset,0 1px 2px rgba(20,40,70,.06),0 8px 24px rgba(20,40,70,.07);
+  --elev-2:0 1px 0 #fff inset,0 2px 6px rgba(20,40,70,.08),0 24px 48px rgba(20,40,70,.14);
+  --scan:rgba(20,40,70,.012); --sheen:rgba(255,255,255,.75);
+  --bg-glow-a:rgba(8,108,147,.10); --bg-glow-b:rgba(138,82,0,.05);
+  --scrim:rgba(20,35,60,.22); --lane-bg:rgba(255,255,255,.5); --mask-a:#E2E8F0; --mask-b:#C9D3E0;
+  --glare:rgba(8,108,147,.10); --tick-a:.7; --shimmer:rgba(255,255,255,.75);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg-0);color:var(--text);font:400 var(--fs-body)/1.5 var(--font-body);-webkit-font-smoothing:antialiased;
+  background-image:
+    radial-gradient(1200px 600px at 75% -10%,var(--bg-glow-a),transparent 60%),
+    radial-gradient(900px 500px at -10% 110%,var(--bg-glow-b),transparent 60%),
+    linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
+  background-size:auto,auto,48px 48px,48px 48px;background-attachment:fixed}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:100;
+  background:repeating-linear-gradient(0deg,var(--scan) 0 1px,transparent 1px 3px)}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:3px;border-radius:6px}
+.skip{position:absolute;left:-999px;top:8px;background:var(--cyan);color:var(--on-accent);padding:8px 12px;border-radius:6px;z-index:200}
+.skip:focus{left:8px}
+.mono{font-family:var(--font-mono);font-size:var(--fs-micro);letter-spacing:.08em;text-transform:uppercase;color:var(--text-3)}
+.num{font-family:var(--font-display);font-weight:600;font-variant-numeric:tabular-nums}
+.c-cy{color:var(--cyan)}
+
+/* header */
+header.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:var(--sp-5);padding:14px 28px;
+  background:var(--header-bg);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);view-transition-name:topbar}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none}
+.brand svg{color:var(--cyan)} .brand svg rect{fill:var(--amber)}
+.brand b{font:700 22px/1 var(--font-display);letter-spacing:.06em}
+.brand small{display:block}
+nav.tabs{display:flex;gap:4px;margin-left:var(--sp-4)}
+nav.tabs a{font:500 var(--fs-sm) var(--font-body);color:var(--text-2);text-decoration:none;padding:8px 14px;border-radius:var(--r-pill);border:1px solid transparent}
+nav.tabs a[aria-current="page"]{color:var(--text);border-color:var(--line-strong);background:color-mix(in srgb,var(--cyan) 8%,transparent)}
+nav.tabs a:hover{color:var(--text)}
+.live{margin-left:auto;display:flex;align-items:center;gap:10px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green);position:relative}
+.dot::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--green);animation:ping 2s ease-out infinite}
+@keyframes ping{0%{transform:scale(1);opacity:.6}80%,100%{transform:scale(2.6);opacity:0}}
+.theme-btn{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px 0 10px;border-radius:var(--r-pill);border:1px solid var(--line-strong);background:var(--glass);color:var(--text);font:500 12px var(--font-mono);letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
+.theme-btn:hover{border-color:var(--cyan)}
+.theme-btn svg{color:var(--cyan)}
+.theme-btn .sun{display:none} [data-theme="light"] .theme-btn .sun{display:block} [data-theme="light"] .theme-btn .moon{display:none}
+
+main{max-width:1360px;margin:0 auto;padding:22px 28px 150px;view-transition-name:page}
+.crumbs{display:flex;gap:8px;align-items:center;margin-bottom:var(--sp-4);flex-wrap:wrap}
+.crumbs a{color:var(--text-2);text-decoration:none;font-size:var(--fs-sm)}
+.crumbs a:hover{color:var(--cyan)}
+.crumbs span[aria-current]{color:var(--text);font-size:var(--fs-sm)}
+.back{display:inline-flex;align-items:center;gap:6px;background:none;border:1px solid var(--line-strong);color:var(--text);border-radius:var(--r-pill);padding:5px 12px;font:500 var(--fs-sm) var(--font-body);cursor:pointer;text-decoration:none}
+.back:hover{border-color:var(--cyan)}
+h1{font:600 30px/1.15 var(--font-display);letter-spacing:.02em;margin:0 0 6px}
+h2{font:600 var(--fs-lg)/1.2 var(--font-display);letter-spacing:.03em;margin:0}
+.lede{color:var(--text-2);margin:0 0 var(--sp-5)}
+
+.panel{background:var(--glass);border:1px solid var(--line-strong);border-radius:var(--r-lg);box-shadow:var(--elev-1);position:relative}
+[data-theme="dark"] .panel{border-color:var(--line)}
+.panel::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(135deg,var(--sheen),transparent 35%)}
+.ticks::after{content:"";position:absolute;inset:-1px;pointer-events:none;border-radius:inherit;opacity:var(--tick-a);
+  background:
+   linear-gradient(var(--cyan),var(--cyan)) top left/14px 1px no-repeat,linear-gradient(var(--cyan),var(--cyan)) top left/1px 14px no-repeat,
+   linear-gradient(var(--cyan),var(--cyan)) bottom right/14px 1px no-repeat,linear-gradient(var(--cyan),var(--cyan)) bottom right/1px 14px no-repeat}
+
+/* summary strip */
+.strip{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--sp-4);margin-bottom:var(--sp-4)}
+.stat{padding:16px 20px}
+.stat .num{font-size:var(--fs-num);line-height:1;display:block;margin:8px 0 4px}
+.stat .sub{color:var(--text-2);font-size:var(--fs-sm)}
+.stat.alert .num{color:var(--red);text-shadow:0 0 18px color-mix(in srgb,var(--red) var(--glow-a),transparent)}
+.stat.cy .num{color:var(--cyan);text-shadow:0 0 18px color-mix(in srgb,var(--cyan) var(--glow-a),transparent)}
+.attn{display:flex;align-items:center;gap:14px;padding:12px 16px;margin-bottom:var(--sp-5);border-color:color-mix(in srgb,var(--red) 40%,transparent)!important;width:100%;text-align:left;cursor:pointer;color:var(--text);font:inherit}
+.attn:hover{box-shadow:var(--glow-red)}
+.attn .tag{font:600 var(--fs-micro) var(--font-mono);letter-spacing:.1em;color:var(--red);border:1px solid color-mix(in srgb,var(--red) 55%,transparent);padding:3px 8px;border-radius:var(--r-sm)}
+.attn .go{margin-left:auto;color:var(--text-2);font-size:var(--fs-sm)}
+
+/* tiles + tilt (transform only; glow is a translated blob) */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:var(--sp-4);perspective:1200px}
+.tile{display:block;text-decoration:none;padding:18px 20px;--rx:0deg;--ry:0deg;--lift:0px;
+  transform:rotateX(var(--rx)) rotateY(var(--ry)) translateY(var(--lift));
+  transition:transform 520ms var(--ease),box-shadow var(--dur) var(--ease),border-color var(--dur)}
+.tile.hot{transition:transform 120ms ease-out,box-shadow var(--dur) var(--ease),border-color var(--dur)}
+.tile:hover,.tile:focus-visible{--lift:-4px;box-shadow:var(--glow-cyan),var(--elev-2);border-color:color-mix(in srgb,var(--cyan) 45%,transparent)}
+.tile.has-block{border-color:color-mix(in srgb,var(--red) 40%,transparent)}
+.glare{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none;opacity:0;transition:opacity 300ms var(--ease)}
+.glare i{position:absolute;left:0;top:0;width:440px;height:440px;margin:-220px 0 0 -220px;border-radius:50%;
+  background:radial-gradient(circle,var(--glare),transparent 62%);transform:translate3d(50%,50%,0)}
+.tile.hot .glare{opacity:1}
+.tile .row{display:flex;align-items:flex-start;gap:12px}
+.tile h3{font:600 20px/1.2 var(--font-display);margin:2px 0 0;letter-spacing:.02em}
+.blk{margin-left:auto;text-align:right;min-width:76px}
+.blk .num{font-size:38px;line-height:1;display:block}
+.blk.on .num{color:var(--red);text-shadow:0 0 16px color-mix(in srgb,var(--red) var(--glow-a),transparent)}
+.blk.off .num{color:var(--text-3)}
+.seg{display:flex;height:10px;border-radius:var(--r-pill);overflow:hidden;margin:16px 0 8px;background:var(--raise);gap:2px;transform-origin:left center}
+.seg i{display:block;height:100%}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:var(--fs-sm);color:var(--text-2)}
+.legend b{font-family:var(--font-display);color:var(--text);font-weight:600;margin-right:3px}
+.sw{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;vertical-align:1px}
+.kv{display:grid;grid-template-columns:118px 1fr;gap:6px 12px;margin-top:14px;padding-top:12px;border-top:1px dashed var(--line-strong);font-size:var(--fs-sm)}
+.kv dt{margin:0}.kv dd{margin:0;color:var(--text)}
+.agent{color:var(--cyan);font-family:var(--font-mono);font-size:12px}
+.sample-tag{font:600 10px var(--font-mono);letter-spacing:.12em;color:var(--amber);border:1px solid color-mix(in srgb,var(--amber) 55%,transparent);background:color-mix(in srgb,var(--amber) 8%,transparent);border-radius:4px;padding:2px 6px;text-transform:uppercase}
+.tile.sample h3{color:var(--text-2)}
+.section-h{display:flex;align-items:baseline;gap:12px;margin:var(--sp-6) 0 var(--sp-3)}
+
+/* pills */
+.pill{position:relative;display:inline-flex;align-items:center;gap:6px;font:600 12px/1 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;padding:5px 9px;border-radius:var(--r-pill);white-space:nowrap}
+.pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.s-planned{color:var(--slate);background:color-mix(in srgb,var(--slate) var(--tint),transparent)}
+.s-in_progress{color:var(--cyan);background:color-mix(in srgb,var(--cyan) var(--tint),transparent)}
+.s-blocked{color:var(--red);background:color-mix(in srgb,var(--red) var(--tint),transparent)}
+.s-done{color:var(--green);background:color-mix(in srgb,var(--green) var(--tint),transparent)}
+.s-blocked::after{content:"";position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--red) 55%,transparent),0 0 14px color-mix(in srgb,var(--red) 40%,transparent);opacity:0;animation:ring 2.6s ease-in-out infinite}
+@keyframes ring{0%{opacity:0;transform:scale(1)}35%{opacity:.85}100%{opacity:0;transform:scale(1.22,1.4)}}
+.c-planned{background:var(--slate)}.c-in_progress{background:var(--cyan)}.c-blocked{background:var(--red)}.c-done{background:var(--green)}
+
+/* venture + initiative */
+.vhead{display:grid;grid-template-columns:1.4fr 1fr;gap:var(--sp-4);margin-bottom:var(--sp-5)}
+.vhead .panel{padding:20px 22px}
+.init{padding:20px 22px;margin-bottom:var(--sp-4);display:grid;grid-template-columns:1fr 280px;gap:20px;align-items:start}
+.init h3{font:600 20px/1.25 var(--font-display);margin:6px 0 4px}
+.init h3 a{text-decoration:none}
+.init h3 a:hover{color:var(--cyan)}
+.bar{height:8px;border-radius:var(--r-pill);background:var(--raise);overflow:hidden;margin:10px 0 6px}
+.bar i{display:block;height:100%;width:100%;transform-origin:left center;background:linear-gradient(90deg,var(--cyan),var(--bar-hi));box-shadow:0 0 12px color-mix(in srgb,var(--cyan) var(--glow-a),transparent)}
+.grow{animation:grow 900ms var(--ease) both;animation-delay:var(--d,0ms)}
+@keyframes grow{from{transform:scaleX(0)}}
+.stepper{display:flex;list-style:none;padding:0;margin:14px 0 0;gap:0}
+.stepper li{flex:1;position:relative;padding-top:18px;font-size:12px;color:var(--text-3);text-align:center}
+.stepper li::before{content:"";position:absolute;top:5px;left:50%;width:10px;height:10px;margin-left:-5px;border-radius:50%;border:2px solid var(--text-3);background:var(--panel);z-index:1}
+.stepper li::after{content:"";position:absolute;top:9px;left:-50%;width:100%;height:2px;background:var(--line-strong)}
+.stepper li:first-child::after{display:none}
+.stepper li.done{color:var(--text-2)}
+.stepper li.done::before{background:var(--cyan);border-color:var(--cyan)}
+.stepper li.done::after{background:var(--cyan)}
+.stepper li.now{color:var(--amber);font-weight:600}
+.stepper li.now::before{border-color:var(--amber);box-shadow:0 0 0 4px color-mix(in srgb,var(--amber) 20%,transparent)}
+.stepper li.now::after{background:var(--cyan)}
+.nogtm{margin-top:14px;font-size:var(--fs-sm);color:var(--text-2);border:1px dashed var(--line-strong);border-radius:var(--r-md);padding:10px 12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--cyan);color:var(--on-accent);border:0;border-radius:var(--r-pill);padding:9px 16px;font:600 var(--fs-sm) var(--font-body);cursor:pointer;text-decoration:none}
+.btn:hover{filter:brightness(1.1)}
+.btn.ghost{background:transparent;color:var(--text);border:1px solid var(--line-strong)}
+.btn.ghost:hover{border-color:var(--cyan)}
+
+/* tasks */
+.tasks{display:grid;gap:10px}
+.task{display:grid;grid-template-columns:130px 1.5fr 140px 1.3fr 24px;align-items:center;gap:16px;padding:14px 18px;width:100%;text-align:left;color:var(--text);font:inherit;cursor:pointer;transition:transform var(--dur-fast) var(--ease),box-shadow var(--dur-fast),border-color var(--dur-fast)}
+.task:hover{transform:translateX(3px);border-color:color-mix(in srgb,var(--cyan) 45%,transparent);box-shadow:var(--glow-cyan)}
+.task.is-blocked{border-color:color-mix(in srgb,var(--red) 45%,transparent)}
+.task .t{font-weight:500}
+.task .id{display:block;margin-top:2px}
+.dep{display:inline-flex;align-items:center;gap:6px;font:500 12px var(--font-mono);color:var(--cyan);background:color-mix(in srgb,var(--cyan) 8%,transparent);border:1px solid color-mix(in srgb,var(--cyan) 35%,transparent);border-radius:var(--r-sm);padding:4px 8px;cursor:pointer;text-decoration:none}
+.dep:hover{background:color-mix(in srgb,var(--cyan) 16%,transparent)}
+.dep.red{color:var(--red);background:color-mix(in srgb,var(--red) 8%,transparent);border-color:color-mix(in srgb,var(--red) 45%,transparent)}
+.th{display:grid;grid-template-columns:130px 1.5fr 140px 1.3fr 24px;gap:16px;padding:0 18px 4px}
+.restricted-bg,.task.restricted{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--amber) var(--stripe),transparent) 0 10px,transparent 10px 20px),var(--glass)}
+.task.restricted{border-color:color-mix(in srgb,var(--amber) 45%,transparent)}
+.lock{color:var(--amber)}
+.masked{display:inline-block;height:10px;width:180px;border-radius:3px;background:linear-gradient(90deg,var(--mask-a),var(--mask-b),var(--mask-a));vertical-align:middle}
+
+/* drawer */
+.scrim{position:fixed;inset:0;background:var(--scrim);opacity:0;pointer-events:none;transition:opacity var(--dur);z-index:40}
+.scrim.on{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(480px,100%);background:var(--drawer);border-left:1px solid var(--line-strong);box-shadow:-30px 0 60px rgba(0,0,0,.35);
+  transform:translateX(102%);transition:transform var(--dur) var(--ease);z-index:50;display:flex;flex-direction:column}
+[data-theme="light"] .drawer{box-shadow:-24px 0 60px rgba(20,40,70,.16)}
+.drawer.on{transform:none}
+.drawer::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,var(--cyan),transparent 70%);opacity:.8}
+.drawer header{display:flex;align-items:center;gap:10px;padding:18px 22px;border-bottom:1px solid var(--line-strong)}
+.drawer .x{margin-left:auto;background:none;border:1px solid var(--line-strong);color:var(--text);border-radius:8px;width:34px;height:34px;cursor:pointer;font-size:18px}
+.drawer .body{padding:22px;overflow:auto;flex:1}
+.drawer h2{font-size:22px;margin:8px 0 12px}
+.drawer .kv{grid-template-columns:120px 1fr;border-top:1px solid var(--line-strong)}
+.cite{font:500 12px var(--font-mono);color:var(--cyan);background:color-mix(in srgb,var(--cyan) 8%,transparent);border:1px solid color-mix(in srgb,var(--cyan) 35%,transparent);border-radius:4px;padding:1px 6px;cursor:pointer;text-decoration:none;white-space:nowrap}
+.cite:hover{background:color-mix(in srgb,var(--cyan) 16%,transparent)}
+.answer{position:relative}
+.answer p{margin:0 0 12px;color:var(--text)}
+.answer .q{color:var(--text-2);border-left:2px solid var(--cyan);padding-left:10px;margin-bottom:16px}
+.ex{display:inline-block;font:600 11px var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--amber);border:1px solid color-mix(in srgb,var(--amber) 55%,transparent);border-radius:4px;padding:3px 8px}
+.w{opacity:0;transition:opacity 220ms ease-out}
+.w.on{opacity:1}
+.typing{overflow:hidden}
+.typing::after{content:"";position:absolute;inset:-20% 0;pointer-events:none;width:40%;
+  background:linear-gradient(100deg,transparent,var(--shimmer),transparent);mix-blend-mode:overlay;animation:sweep 1.1s linear infinite}
+@keyframes sweep{from{transform:translateX(-110%)}to{transform:translateX(260%)}}
+.think{display:grid;gap:10px;margin-top:18px;position:relative;overflow:hidden}
+.think i{display:block;height:12px;border-radius:6px;background:var(--raise)}
+.think i:nth-child(2){width:86%}.think i:nth-child(3){width:64%}
+.think::after{content:"";position:absolute;inset:0;width:45%;background:linear-gradient(100deg,transparent,color-mix(in srgb,var(--cyan) 22%,transparent),transparent);animation:sweep 1.1s linear infinite}
+.lockbox{text-align:center;padding:30px 10px}
+.lockbox svg{color:var(--amber);filter:drop-shadow(0 0 12px color-mix(in srgb,var(--amber) 35%,transparent))}
+
+/* ask bar */
+.ask{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);width:min(880px,calc(100% - 32px));z-index:30;padding:10px 10px 10px 18px;display:flex;align-items:center;gap:12px;view-transition-name:askbar;
+  background:var(--ask-bg);backdrop-filter:blur(14px);border:1px solid color-mix(in srgb,var(--cyan) 40%,transparent);border-radius:16px;box-shadow:var(--elev-2)}
+.ask::before{content:"";position:absolute;inset:-4px;border-radius:20px;pointer-events:none;opacity:0;transition:opacity 260ms var(--ease);
+  box-shadow:0 0 0 2px var(--cyan),0 0 36px color-mix(in srgb,var(--cyan) 35%,transparent)}
+.ask:focus-within::before{opacity:1}
+.ask svg{color:var(--cyan)}
+.ask input{flex:1;background:none;border:0;color:var(--text);font:400 16px var(--font-body);padding:8px 0;min-width:0}
+.ask input::placeholder{color:var(--text-3)}
+.ask input:focus{outline:none}
+.kbd{font:500 11px var(--font-mono);color:var(--text-2);border:1px solid var(--line-strong);border-radius:5px;padding:3px 6px;white-space:nowrap}
+
+/* hover card */
+.hcard{position:fixed;left:0;top:0;z-index:60;width:300px;padding:14px 16px;border-radius:12px;pointer-events:none;opacity:0;
+  background:var(--drawer);border:1px solid var(--line-strong);box-shadow:var(--elev-2);transition:opacity 160ms ease-out;will-change:transform,opacity}
+.hcard.on{opacity:1}
+.hcard h4{margin:4px 0 10px;font:600 15px/1.3 var(--font-display)}
+.hcard dl{display:grid;grid-template-columns:78px 1fr;gap:6px 10px;margin:0;font-size:13px}
+.hcard dd{margin:0}
+.hcard .none{color:var(--text-2)}
+.hcard.locked{border-color:color-mix(in srgb,var(--amber) 55%,transparent)}
+
+/* map */
+.mapwrap{height:calc(100vh - 290px);min-height:460px;overflow:hidden;position:relative;cursor:grab;touch-action:none}
+.mapwrap.drag{cursor:grabbing}
+.world{position:absolute;left:0;top:0;width:1180px;height:720px;transform-origin:0 0}
+.world svg{position:absolute;inset:0;overflow:visible}
+.lane{position:absolute;border:1px dashed var(--line-strong);border-radius:16px;background:var(--lane-bg)}
+.lane .mono{position:absolute;top:-9px;left:16px;background:var(--bg-0);padding:0 8px;border-radius:4px}
+.sublabel{position:absolute;font:500 11px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);transition:opacity 220ms}
+.node{position:absolute;width:240px;height:92px;padding:12px 14px;border-radius:12px;background:var(--panel);border:1px solid var(--line-strong);color:var(--text);text-align:left;font:inherit;cursor:pointer;box-shadow:var(--elev-1);transition:opacity 220ms var(--ease),box-shadow var(--dur-fast),border-color var(--dur-fast)}
+.node:hover,.node:focus-visible,.node.src{border-color:var(--cyan);box-shadow:var(--glow-cyan)}
+.node .t{display:block;font-weight:500;font-size:14px;line-height:1.3;margin-top:8px}
+.node.blocked{border-color:color-mix(in srgb,var(--red) 65%,transparent);box-shadow:var(--glow-red)}
+.node.done{border-color:color-mix(in srgb,var(--green) 50%,transparent)}
+.node.restricted{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--amber) var(--stripe),transparent) 0 10px,transparent 10px 20px),var(--panel);border-color:color-mix(in srgb,var(--amber) 55%,transparent)}
+.node::before,.node::after{content:"";position:absolute;top:50%;width:10px;height:10px;margin-top:-5px;border-radius:50%;background:var(--bg-0);border:2px solid var(--text-3)}
+.node::before{left:-6px}.node::after{right:-6px}
+.edgeg{transition:opacity 220ms var(--ease)}
+.edge{fill:none;stroke:var(--cyan);stroke-width:2;stroke-dasharray:6 6;animation:flow 1.2s linear infinite}
+.edge.blocked{stroke:var(--red);stroke-width:2.5;animation-duration:.9s}
+.edge-halo{fill:none;stroke:var(--cyan);stroke-width:10;opacity:0;transition:opacity 220ms var(--ease)}
+.edge-halo.blocked{stroke:var(--red)}
+.edgeg.lit .edge-halo{opacity:.22}
+.edge-bg{fill:none;stroke:color-mix(in srgb,var(--cyan) 15%,transparent);stroke-width:6}
+.edge-bg.blocked{stroke:color-mix(in srgb,var(--red) 18%,transparent)}
+@keyframes flow{to{stroke-dashoffset:-24}}
+.world.focus .node:not(.lit),.world.focus .edgeg:not(.lit),.world.focus .edgelabel:not(.lit),.world.focus .sublabel{opacity:.25}
+.maptools{position:absolute;right:14px;top:14px;display:flex;flex-direction:column;gap:6px;z-index:2}
+.maptools button{width:36px;height:36px;border-radius:8px;background:var(--panel);border:1px solid var(--line-strong);color:var(--text);font:600 16px var(--font-mono);cursor:pointer}
+.maptools button:hover{border-color:var(--cyan)}
+.maplegend{position:absolute;left:14px;top:14px;z-index:2;padding:10px 14px;display:flex;gap:16px;font-size:12px;color:var(--text-2)}
+.maplegend i{display:inline-block;width:22px;height:0;border-top:2px dashed var(--cyan);vertical-align:3px;margin-right:6px}
+.maplegend i.r{border-color:var(--red)}
+.edgelabel{position:absolute;font:600 10px var(--font-mono);letter-spacing:.1em;color:var(--red);background:var(--panel);border:1px solid color-mix(in srgb,var(--red) 55%,transparent);border-radius:4px;padding:2px 6px;transition:opacity 220ms}
+.minimap{position:absolute;right:14px;bottom:14px;z-index:2;width:196px;height:120px;padding:6px;overflow:hidden}
+.minimap svg{width:100%;height:100%;display:block}
+.minimap .mm-node{rx:10;fill:var(--raise);stroke:var(--line-strong);stroke-width:4}
+.minimap .mm-node.blocked{fill:color-mix(in srgb,var(--red) 35%,var(--raise));stroke:var(--red)}
+.minimap .mm-node.done{stroke:var(--green)} .minimap .mm-node.in_progress{stroke:var(--cyan)}
+.minimap .mm-node.restricted{fill:color-mix(in srgb,var(--amber) 25%,var(--raise));stroke:var(--amber)}
+.minimap .mm-edge{stroke:var(--cyan);stroke-width:6;fill:none}.minimap .mm-edge.blocked{stroke:var(--red)}
+.minimap .mm-view{fill:color-mix(in srgb,var(--cyan) 8%,transparent);stroke:var(--cyan);stroke-width:6}
+
+.empty{padding:48px;text-align:center}
+.fade-in{animation:fadeup var(--dur-slow) var(--ease) backwards}
+@keyframes fadeup{from{opacity:0;translate:0 8px}}
+.grid>.tile{animation:fadeup var(--dur-slow) var(--ease) backwards}
+.foot{color:var(--text-3);font-size:12px;margin-top:var(--sp-6)}
+
+/* page transitions (View Transitions API; fade-in class is the fallback) */
+::view-transition-old(page){animation:vt-out 200ms var(--ease) both}
+::view-transition-new(page){animation:vt-in 360ms var(--ease) both}
+@keyframes vt-out{to{opacity:0;transform:translateY(-8px) scale(.995)}}
+@keyframes vt-in{from{opacity:0;transform:translateY(12px)}}
+::view-transition-group(hero){animation-duration:460ms;animation-timing-function:var(--ease)}
+html.vt-nav::view-transition-old(root),html.vt-nav::view-transition-new(root){animation:none}
+html.vt-nav .fade-in{animation:none}
+::view-transition-old(root),::view-transition-new(root){animation-duration:320ms}
+
+@media (max-width:900px){
+  .strip{grid-template-columns:repeat(2,1fr)} .vhead,.init{grid-template-columns:1fr}
+  .grid{grid-template-columns:1fr} nav.tabs{display:none} .theme-btn .lbl{display:none}
+  .task,.th{grid-template-columns:1fr} .th{display:none}
+}
+.still *,.still *::before,.still *::after{animation:none!important;transition:none!important}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  .tile:hover,.task:hover{transform:none}
+}
+
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){
+  color-scheme:light;
+  --bg-0:#EAEFF5; --bg-1:#F3F6F9; --panel:#FBFCFD; --raise:#E2E8F0; --drawer:#F6F8FB;
+  --glass:rgba(253,254,255,.84); --ask-bg:rgba(251,252,254,.94);
+  --header-bg:linear-gradient(180deg,rgba(243,246,249,.96),rgba(243,246,249,.84));
+  --line:rgba(30,70,120,.07); --line-strong:rgba(30,70,120,.17);
+  --text:#0A1A2F; --text-2:#33455D; --text-3:#4F6077;
+  --cyan:#086C93; --amber:#8A5200; --red:#BB2532; --green:#0A7044; --slate:#55667F;
+  --on-accent:#FFFFFF; --bar-hi:#1E9BC8; --tint:11%; --stripe:8%; --glow-a:0%;
+  --glow-cyan:0 0 0 1px rgba(8,108,147,.38),0 10px 30px rgba(8,108,147,.16);
+  --glow-red:0 0 0 1px rgba(187,37,50,.42),0 10px 28px rgba(187,37,50,.14);
+  --elev-1:0 1px 0 rgba(255,255,255,.95) inset,0 1px 2px rgba(20,40,70,.06),0 8px 24px rgba(20,40,70,.07);
+  --elev-2:0 1px 0 #fff inset,0 2px 6px rgba(20,40,70,.08),0 24px 48px rgba(20,40,70,.14);
+  --scan:rgba(20,40,70,.012); --sheen:rgba(255,255,255,.75);
+  --bg-glow-a:rgba(8,108,147,.10); --bg-glow-b:rgba(138,82,0,.05);
+  --scrim:rgba(20,35,60,.22); --lane-bg:rgba(255,255,255,.5); --mask-a:#E2E8F0; --mask-b:#C9D3E0;
+  --glare:rgba(8,108,147,.10); --tick-a:.7; --shimmer:rgba(255,255,255,.75);
+}}
+/* Generated from the approved tokens.json. Do not edit. */
+:root[data-theme="dark"]{--bg-0:#05080E;--bg-1:#0A111B;--panel:#0E1724;--raise:#132033;--drawer:#0C1522;--text:#E7EEF6;--text-2:#A3B4C7;--text-3:#7D92A9;--cyan:#43E3FF;--amber:#FFB547;--red:#FF6B70;--green:#4BE3A0;--slate:#93A4BC;--on-accent:#05080E;--glass-effective:#0D1521;--ask-effective:#0A101A;--tint:14.000000000000002%}
+:root[data-theme="light"]{--bg-0:#EAEFF5;--bg-1:#F3F6F9;--panel:#FBFCFD;--raise:#E2E8F0;--drawer:#F6F8FB;--text:#0A1A2F;--text-2:#33455D;--text-3:#4F6077;--cyan:#086C93;--amber:#8A5200;--red:#BB2532;--green:#0A7044;--slate:#55667F;--on-accent:#FFFFFF;--glass-effective:#FAFCFD;--ask-effective:#FAFBFD;--tint:11%}
+
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--bg-0:#EAEFF5;--bg-1:#F3F6F9;--panel:#FBFCFD;--raise:#E2E8F0;--drawer:#F6F8FB;--text:#0A1A2F;--text-2:#33455D;--text-3:#4F6077;--cyan:#086C93;--amber:#8A5200;--red:#BB2532;--green:#0A7044;--slate:#55667F;--on-accent:#FFFFFF;--glass-effective:#FAFCFD;--ask-effective:#FAFBFD;--tint:11%}}
+html,body,#root{height:100%;min-width:360px}
+body{overflow:hidden}
+header.top{height:74px;padding:14px 32px}
+.brand-mark{font-size:36px;line-height:1;color:var(--cyan);margin-right:4px}
+main#canvas{max-width:none;padding:18px 32px 16px;height:calc(100% - 74px);display:flex;flex-direction:column;overflow:hidden}
+.intro{display:flex;align-items:center;justify-content:space-between;gap:20px}
+.intro .mono{margin:0 0 6px}.intro h1{font-size:28px}.intro .lede{margin-bottom:8px}
+.mode{padding:9px 14px;border:1px solid var(--line-strong);border-radius:var(--r-pill);white-space:nowrap}
+button{font:inherit}button:disabled{opacity:.6;cursor:not-allowed}
+.empty p{color:var(--text-2)}
+.intro-actions{display:flex;align-items:center;gap:10px}
+.flow-wrap{position:relative;flex:1;min-height:0;border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden}
+.flow-wrap .react-flow{width:100%;height:100%;background:transparent}
+.react-flow__node-venture{width:420px}
+.react-flow__node-venture .tile{min-height:188px}
+.react-flow__node-card{width:260px}
+.react-flow__controls-button{width:44px;height:44px;background:var(--panel);border-bottom:1px solid var(--line);fill:var(--text)}
+.react-flow__minimap{background:var(--panel)!important}
+.intro-actions .btn,.search .btn,.back,.theme-btn,.editor-form .btn,.drawer .x,.skip{min-width:44px;min-height:44px}
+.theme-btn{height:44px}
+.drawer .x{width:44px;height:44px}
+.skip{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center}
+body:focus,body:focus-visible{outline:3px solid var(--cyan);outline-offset:-6px}
+.tile .btn,.node-card .btn{min-width:44px;min-height:44px;transform:scale(calc(1 / var(--canvas-zoom, 1)));transform-origin:center}
+.tile .row h3,.node-card .t,.hover-slot h4{min-width:0;overflow-wrap:anywhere}
+.tile .row h3{flex:1}
+.node-card .t{overflow-wrap:anywhere}
+.react-flow__attribution{background:var(--panel);color:var(--text-3)}
+.react-flow__handle{width:10px;height:10px;background:var(--bg-0);border:2px solid var(--text-3)}
+.node-card{width:260px;min-height:96px;padding:12px 14px;border-radius:12px;color:var(--text);text-align:left;cursor:grab}
+.react-flow__node:not(.draggable) .node-card{cursor:default}
+.node-card .t{display:block;margin-top:8px;font-weight:500;font-size:14px;line-height:1.3;white-space:normal}
+.node-card.is-blocked,.health-red{border-color:color-mix(in srgb,var(--red) 65%,transparent);box-shadow:var(--glow-red)}
+.health-yellow{border-color:color-mix(in srgb,var(--amber) 65%,transparent)}
+.health-green{border-color:color-mix(in srgb,var(--green) 50%,transparent)}
+.tile .btn,.node-card .btn{margin-top:10px}
+.search{display:flex;gap:8px;margin:0 0 12px}
+.search input{flex:1;min-width:0;background:var(--panel);color:var(--text);border:1px solid var(--line-strong);border-radius:var(--r-pill);padding:8px 14px;font:400 14px var(--font-body)}
+.hits{display:flex;flex-wrap:wrap;gap:8px;max-height:160px;overflow:auto;margin:0;padding:8px;list-style:none;background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--r-lg)}
+.hits button,.hits .hit-note{display:inline-flex;align-items:center;color:var(--text);padding:6px 10px}
+.hits button{min-width:44px;min-height:44px;cursor:pointer;background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--r-pill)}
+.hits .hit-note{cursor:default;background:transparent;border:0;border-radius:0;padding:0}
+.canvas-stack{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
+.canvas-overlays{position:absolute;z-index:6;top:8px;left:8px;right:8px;display:flex;flex-direction:column;align-items:stretch;gap:8px;pointer-events:none}
+.canvas-overlays>*{pointer-events:auto}
+.canvas-overlays .attn{position:static;width:auto;margin:0;background:var(--panel)}
+.canvas-overlays .show-hidden{align-self:flex-end;min-width:44px;min-height:44px;background:var(--panel)}
+.canvas-overlays .btn{min-width:44px;min-height:44px}
+.editor-form label{display:grid;gap:6px;margin:0 0 14px;font:500 12px var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}
+.editor-form input,.editor-form select{min-height:44px;text-transform:none;letter-spacing:0;font:400 15px var(--font-body);color:var(--text);background:var(--bg-0);border:1px solid var(--line-strong);border-radius:8px;padding:8px 10px}
+@media(max-width:375px){
+  .react-flow__minimap,.react-flow__controls{display:none}
+  .node-card{min-width:44px;min-height:44px}
+  .node-card .btn{transform:none;min-width:calc(44px / var(--canvas-zoom, 1));min-height:calc(44px / var(--canvas-zoom, 1))}
+}
+.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}
+.command{position:fixed;left:50%;top:16%;transform:translateX(-50%);z-index:80;width:min(680px,calc(100% - 32px));padding:16px;display:grid;gap:10px}
+.command input{font:400 16px var(--font-body);color:var(--text);background:var(--bg-0);border:1px solid var(--line-strong);border-radius:10px;padding:10px 12px}
+.command p{margin:0;color:var(--text-2);font-size:13px}
+.hover-slot{display:flex;align-items:center;gap:16px;height:52px;flex:none;overflow:hidden;margin:0 0 10px;padding:8px 14px}
+.hover-slot .mono,.hover-slot h4{margin:0}
+.hover-slot h4{font:600 15px/1.2 var(--font-display)}
+.hover-slot dl{display:flex;flex-wrap:wrap;gap:8px 18px;margin:0}
+.hover-slot dt{color:var(--text-3);font:500 11px var(--font-mono);letter-spacing:.06em;text-transform:uppercase}
+.hover-slot dd{margin:0}
+.hover-slot h4,.hover-slot dd,.hover-slot .mono{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.hover-slot dl{flex-wrap:nowrap;min-width:0;overflow:hidden}
+.editor-form header h2{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.conflict{border:1px solid var(--red);border-radius:8px;padding:12px;margin:0 0 14px}
+.conflict h3,.conflict p{margin:0 0 8px}
+.conflict .btn{margin:0 8px 8px 0}
+@media(max-width:640px){.hover-slot{height:44px;padding:4px 12px}}
+.link-reconnecting .dot,.link-reconnecting .dot::after{background:var(--amber);animation:none}
+.link-offline .dot,.link-offline .dot::after{background:var(--red);animation:none}
+.panel.empty .btn{min-height:44px;min-width:44px}
+.panel.empty .btn:focus{outline:3px solid var(--cyan);outline-offset:3px}
+button[aria-disabled="true"]{opacity:.6;cursor:not-allowed}
+@media(max-width:700px){header.top{padding:12px 18px}.live{display:none}main#canvas{padding:18px}.intro{align-items:start}.intro h1{font-size:23px}.mode{font-size:9px;white-space:normal}}
+
+
+/* Page-host adjustments */
+[data-theme="light"] .drawer{box-shadow:-24px 0 60px rgba(20,40,70,.16)}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]) .drawer{box-shadow:-24px 0 60px rgba(20,40,70,.16)}}
+#root{height:100%}
+.boot{display:grid;place-items:center;height:100%;font:400 15px var(--font-body);color:var(--text-2)}
+/* Mind-map overview and the edit panel outline */
+.tile-top,.card-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.tile-top p{margin:0}
+.tree-toggle{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 10px;border-radius:var(--r-pill);border:1px solid var(--line-strong);background:var(--panel);color:var(--text);font:600 13px/1 var(--font-mono);cursor:pointer}
+.tree-toggle:hover,.tree-toggle:focus-visible,.tree-toggle.on{border-color:color-mix(in srgb,var(--cyan) 60%,transparent);color:var(--cyan)}
+.tree-handle{opacity:0;pointer-events:none}
+.react-flow__node-mini{width:250px}
+.mini-card{display:flex;align-items:center;gap:8px;width:250px;min-height:48px;padding:8px 12px;border-radius:10px;color:var(--text);font-size:13px;line-height:1.3;cursor:pointer}
+.mini-card .t{flex:1;min-width:0;overflow-wrap:anywhere}
+.dot.s-planned,.dot.s-in_progress,.dot.s-blocked,.dot.s-done{flex:none;width:8px;height:8px;border-radius:50%;background:currentColor;display:inline-block}
+.react-flow__node-venture .tile,.react-flow__node-card .node-card{cursor:pointer}
+.outline{margin-top:26px;border-top:1px solid var(--line-strong);padding-top:16px}
+.outline h3{margin:0 0 10px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-2)}
+.outline h3 span{color:var(--text-3)}
+.outline ul{list-style:none;margin:0;padding:0}
+.outline-row{display:flex;align-items:center;gap:8px;min-height:44px;border-bottom:1px solid var(--line)}
+.outline-sub{padding-left:28px!important}
+.outline-sub .outline-row{min-height:40px}
+.outline-flip{flex:none;width:28px;height:28px;display:grid;place-items:center;border:0;background:none;color:var(--text-2);font-size:14px;cursor:pointer;border-radius:6px}
+.outline-flip:hover:not(:disabled){background:color-mix(in srgb,var(--cyan) 14%,transparent);color:var(--cyan)}
+.outline-flip:disabled{cursor:default;opacity:.5}
+.outline-open{flex:1;min-width:0;text-align:left;border:0;background:none;color:var(--text);font:500 14px/1.3 var(--font-body);padding:6px 0;cursor:pointer;overflow-wrap:anywhere}
+.outline-open:hover,.outline-open:focus-visible{color:var(--cyan);text-decoration:underline}
+.outline-count{color:var(--text-3);font-size:12px}
+.outline .pill{font-size:10px;padding:4px 7px}
+.outline-empty{color:var(--text-2);font-size:14px}
+/* Plus buttons, card colors, notes, kind */
+.card-tools{display:inline-flex;align-items:center;gap:6px;transform:scale(min(calc(1 / var(--canvas-zoom, 1)), 2));transform-origin:right center}
+.tree-toggle.add{min-width:32px;justify-content:center;font-size:18px;padding:2px 8px}
+.node-card.has-color{--accent-x:var(--accent)}
+.node-card::after,.mini-card::after{content:"";position:absolute;left:-1px;top:-1px;bottom:-1px;width:6px;border-radius:12px 0 0 12px;background:var(--accent-x,transparent);pointer-events:none}
+.mini-card{position:relative}
+.node-card.has-color{padding-left:20px;background:color-mix(in srgb,var(--accent-x) 12%,var(--panel))}
+[data-theme="light"] .node-card[data-kind="initiative"],[data-theme="light"] .node-card[data-kind="task"],[data-theme="light"] .mini-card{padding-left:20px}
+[data-theme="light"] .node-card[data-kind="initiative"]{--accent-x:var(--accent,#24406C)}
+[data-theme="light"] .node-card[data-kind="task"],[data-theme="light"] .mini-card{--accent-x:var(--accent,#BB2532)}
+[data-theme="light"] .node-card[data-kind="initiative"],[data-theme="light"] .node-card[data-kind="task"],[data-theme="light"] .mini-card{background:color-mix(in srgb,var(--accent-x) 14%,var(--panel));border-color:color-mix(in srgb,var(--accent-x) 35%,transparent)}
+@media (prefers-color-scheme: light){
+:root:not([data-theme="dark"]) .node-card[data-kind="initiative"],:root:not([data-theme="dark"]) .node-card[data-kind="task"],:root:not([data-theme="dark"]) .mini-card{padding-left:20px;background:color-mix(in srgb,var(--accent-x) 14%,var(--panel));border-color:color-mix(in srgb,var(--accent-x) 35%,transparent)}
+:root:not([data-theme="dark"]) .node-card[data-kind="initiative"]{--accent-x:var(--accent,#24406C)}
+:root:not([data-theme="dark"]) .node-card[data-kind="task"],:root:not([data-theme="dark"]) .mini-card{--accent-x:var(--accent,#BB2532)}
+}
+.editor-form textarea{min-height:96px;resize:vertical;text-transform:none;letter-spacing:0;font:400 15px/1.4 var(--font-body);color:var(--text);background:var(--bg-0);border:1px solid var(--line-strong);border-radius:8px;padding:8px 10px}
+.colors{border:0;margin:0 0 14px;padding:0}
+.colors legend{font:500 12px var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--text-3);margin-bottom:8px}
+.swatches{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.swatch{width:36px;height:36px;border-radius:50%;border:2px solid var(--line-strong);cursor:pointer;padding:0;display:grid;place-items:center}
+.swatch.on{outline:3px solid var(--cyan);outline-offset:2px}
+.swatch.none{width:auto;border-radius:var(--r-pill);padding:0 12px;background:var(--bg-0);color:var(--text);font:500 13px var(--font-body)}
+.editor-form .swatch.custom{margin:0;overflow:hidden;background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red)}
+.swatch.custom input{opacity:0;width:36px;height:36px;min-height:0;cursor:pointer;padding:0;border:0}
+.swatch-dot{flex:none;width:10px;height:10px;border-radius:3px}
+.drawer-under,.drawer-kind{margin:0 0 14px;color:var(--text-2)}
+.drawer-under b{color:var(--text)}
+.danger-zone{margin-top:22px;padding-top:14px;border-top:1px solid var(--line-strong)}
+.btn.danger{color:var(--red);border-color:color-mix(in srgb,var(--red) 45%,transparent)}
+.confirm-delete{display:grid;gap:10px}
+.confirm-delete p{margin:0;color:var(--text)}
+.btn.danger-solid{background:var(--red);border-color:var(--red);color:#fff}
+.field-note{text-transform:none;letter-spacing:0;font:400 14px var(--font-body);color:var(--text-2)}
+/* Light mode: ventures are silver cards */
+[data-theme="light"] .react-flow__node-venture .tile{background:linear-gradient(180deg,#F4F6F8 0%,#DDE2E7 100%);border-color:#AEB6BF}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]) .react-flow__node-venture .tile{background:linear-gradient(180deg,#F4F6F8 0%,#DDE2E7 100%);border-color:#AEB6BF}}
+/* People drawer and comments */
+.people-scrim{z-index:60}
+.people-drawer{z-index:61}
+.btn.small{min-height:34px;padding:6px 12px;font-size:13px}
+.avatar{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--cyan) 18%,var(--panel));color:var(--text);font:600 13px/1 var(--font-body)}
+.people-list{list-style:none;margin:0 0 18px;padding:0}
+.people-list>li{border-bottom:1px solid var(--line);padding:10px 0;display:grid;gap:10px}
+.person-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.person-who{flex:1;min-width:140px;display:grid;gap:2px;color:var(--text)}
+.person-who b{font:600 15px var(--font-body)}
+.person-who .pill{justify-self:start}
+.person-who small{color:var(--text-2);font:400 13px var(--font-body);overflow-wrap:anywhere}
+.person-tools{display:flex;gap:6px;flex-wrap:wrap}
+.person-actions{display:flex;gap:8px}
+.people-add{margin-top:8px;padding-top:14px;border-top:1px solid var(--line-strong)}
+.people-add h3,.comments h3{margin:0 0 10px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-2)}
+.comments{margin:4px 0 18px;padding:14px 0 4px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.comments h3 span{color:var(--text-3)}
+.comment-list{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:10px}
+.comment{background:var(--bg-0);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.comment-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.comment-head b{color:var(--text);font:600 14px var(--font-body)}
+.comment-head small{color:var(--text-3);font:400 12px var(--font-body)}
+.comment-head>.link,.comment-confirm{margin-left:auto}
+.comment-confirm{display:inline-flex;gap:10px}
+.comment-text{margin:6px 0 0;color:var(--text);font:400 14px/1.45 var(--font-body);white-space:pre-wrap;overflow-wrap:anywhere}
+.mention{color:var(--cyan);font-weight:600;background:color-mix(in srgb,var(--cyan) 12%,transparent);border-radius:4px;padding:0 2px}
+.link{background:none;border:0;padding:4px 2px;color:var(--text-2);font:500 13px var(--font-body);cursor:pointer;text-decoration:underline}
+.link.danger{color:var(--red)}
+.composer{display:grid;gap:10px}
+.composer .comment-as{margin:0}
+.composer-box{position:relative}
+.composer-box textarea{width:100%;box-sizing:border-box;min-height:72px}
+.mention-list{position:absolute;left:0;right:0;top:100%;margin:4px 0 0;padding:4px;list-style:none;z-index:5;background:var(--panel);border:1px solid var(--line-strong);border-radius:10px;box-shadow:0 12px 30px rgba(0,0,0,.18);max-height:240px;overflow:auto}
+.mention-list li{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 8px;border-radius:8px;cursor:pointer;color:var(--text)}
+.mention-list li span{display:grid}
+.mention-list li small{color:var(--text-2);font:400 12px var(--font-body)}
+.mention-list li.on,.mention-list li:hover{background:color-mix(in srgb,var(--cyan) 16%,transparent)}
+.comment-empty{display:grid;gap:8px;justify-items:start}
+.editor-form .person-form label{margin-bottom:10px}
+.editor-form label{min-width:0}
+/* keep card buttons readable when zoomed far out: grow up to twice their size, no more */
+.tile .btn,.node-card .btn{transform:scale(min(calc(1 / var(--canvas-zoom, 1)), 2))}
+@media(max-width:375px){.node-card .btn{transform:none}}
+.editor-form select,.editor-form input:not([type=color]){width:100%;max-width:100%;box-sizing:border-box;min-width:0;text-overflow:ellipsis}
+.editor-form>.body>.btn+.comments{margin-top:18px}
+
+/* Homer: floating chat */
+.homer-fab{position:fixed;left:18px;bottom:18px;z-index:45;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 16px;border-radius:var(--r-pill);border:1px solid color-mix(in srgb,var(--cyan) 55%,transparent);background:var(--panel);color:var(--text);font:600 15px/1 var(--font-body);box-shadow:0 10px 28px rgba(0,0,0,.22);cursor:pointer}
+.homer-fab span{color:var(--cyan)}
+.homer-fab:hover,.homer-fab:focus-visible,.homer-fab.on{border-color:var(--cyan);color:var(--cyan)}
+.homer-panel{position:fixed;left:18px;bottom:72px;z-index:45;width:min(400px,calc(100vw - 36px));height:min(560px,calc(100vh - 110px));display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line-strong);border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.28);overflow:hidden}
+.homer-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.homer-head div{display:grid;gap:2px;min-width:0}
+.homer-head b{color:var(--text);font:600 16px var(--font-body)}
+.homer-head small{color:var(--text-2);font-size:12px;overflow-wrap:anywhere}
+.homer-summary{margin:0;padding:8px 14px;border-bottom:1px solid var(--line);color:var(--text-2);font:400 13px/1.4 var(--font-body)}
+.homer-summary summary{cursor:pointer;color:var(--text);font-weight:500;min-height:28px;display:flex;align-items:center}
+.homer-summary p{margin:6px 0 4px;white-space:pre-wrap;max-height:160px;overflow:auto}
+.homer-list{flex:1;overflow:auto;padding:12px 14px;display:grid;align-content:start;gap:10px}
+.homer-empty{margin:0;color:var(--text-2);font:400 14px/1.45 var(--font-body)}
+.homer-msg{display:grid;gap:3px;max-width:88%}
+.homer-msg small{color:var(--text-3);font:500 11px var(--font-mono);letter-spacing:.04em;text-transform:uppercase}
+.homer-msg p{margin:0;padding:8px 11px;border-radius:12px;font:400 14px/1.45 var(--font-body);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)}
+.homer-msg.from-me{justify-self:end;text-align:right}
+.homer-msg.from-me p{background:color-mix(in srgb,var(--cyan) 16%,var(--panel));text-align:left}
+.homer-msg.from-homer p{background:var(--bg-0);border:1px solid var(--line)}
+.homer-error{margin:0;padding:6px 14px;color:var(--red);font:400 13px var(--font-body)}
+.homer-compose{display:flex;gap:8px;align-items:flex-end;padding:10px 14px 4px;border-top:1px solid var(--line)}
+.homer-compose textarea{flex:1;min-height:44px;max-height:140px;resize:vertical;box-sizing:border-box;font:400 15px/1.4 var(--font-body);color:var(--text);background:var(--bg-0);border:1px solid var(--line-strong);border-radius:10px;padding:8px 10px}
+.homer-compose .btn{min-height:44px}
+.homer-foot{margin:0;padding:2px 14px 10px;color:var(--text-3);font:400 12px var(--font-body)}
+@media(max-width:480px){.homer-fab{left:12px;bottom:12px}.homer-panel{left:12px;bottom:64px;width:calc(100vw - 24px)}}
+/* Venture cards: full-width title band on top, details below, plus and expand at the bottom */
+.react-flow__node-venture .tile{padding:0;display:flex;flex-direction:column}
+.tile-band{padding:14px 18px 12px;border-bottom:1px solid var(--line-strong);border-radius:var(--r-lg) var(--r-lg) 0 0;background:color-mix(in srgb,var(--text) 8%,transparent)}
+.tile .tile-band h3{margin:0;font:600 27px/1.2 var(--font-display);overflow-wrap:anywhere;text-align:center}
+.tile-body{padding:12px 18px 14px;flex:1;display:flex;flex-direction:column}
+.tile-body .row{align-items:center}
+.tile-counts{margin:0;flex:1}
+.tile-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:10px}
+.tile .tile-foot .btn{margin-top:0}
+[data-theme="light"] .react-flow__node-venture .tile{background:linear-gradient(180deg,#E9EDF1 0%,#C5CCD4 100%);border-color:#8F99A4}
+[data-theme="light"] .tile-band{background:linear-gradient(180deg,#D5DBE1 0%,#A9B3BD 100%);border-bottom-color:#8F99A4;box-shadow:inset 0 1px 0 rgba(255,255,255,.75)}
+[data-theme="light"] .tile .tile-band h3{color:#16202B}
+@media (prefers-color-scheme: light){
+:root:not([data-theme="dark"]) .react-flow__node-venture .tile{background:linear-gradient(180deg,#E9EDF1 0%,#C5CCD4 100%);border-color:#8F99A4}
+:root:not([data-theme="dark"]) .tile-band{background:linear-gradient(180deg,#D5DBE1 0%,#A9B3BD 100%);border-bottom-color:#8F99A4;box-shadow:inset 0 1px 0 rgba(255,255,255,.75)}
+:root:not([data-theme="dark"]) .tile .tile-band h3{color:#16202B}
+}
+/* Sticky notes, free arrows, connectors */
+.board-tools{display:flex;gap:8px;padding:6px;border-radius:var(--r-pill);background:color-mix(in srgb,var(--panel) 88%,transparent);border:1px solid var(--line);box-shadow:var(--elev-1)}
+.board-tools .btn{min-height:36px;margin:0}
+.board-tools .btn.on{border-color:var(--cyan);color:var(--cyan)}
+.sticky{position:relative;width:100%;height:100%;box-sizing:border-box;padding:12px 14px;border-radius:6px;color:#1F2328;font:400 15px/1.4 var(--font-body);box-shadow:0 8px 20px rgba(0,0,0,.18);border:1px solid rgba(0,0,0,.12)}
+.sticky.on{outline:2px solid var(--cyan);outline-offset:2px}
+.sticky p{margin:0;height:100%;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere}
+.sticky p.empty{color:rgba(0,0,0,.45)}
+.sticky textarea{width:100%;height:100%;box-sizing:border-box;border:0;padding:0;margin:0;background:transparent;resize:none;outline:none;color:inherit;font:inherit}
+.sticky-tools{position:absolute;left:0;top:-48px;display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:var(--r-pill);background:var(--panel);border:1px solid var(--line-strong);box-shadow:var(--elev-1)}
+.dot-btn{width:26px;height:26px;border-radius:50%;border:1px solid rgba(0,0,0,.25);padding:0;cursor:pointer}
+.dot-btn.on{outline:2px solid var(--cyan);outline-offset:2px}
+.x-btn{width:28px;height:28px;border-radius:50%;padding:0;display:grid;place-items:center;cursor:pointer;background:var(--panel);border:1px solid var(--line-strong);color:var(--red);font:600 13px/1 var(--font-body)}
+.sticky-grip{width:10px!important;height:10px!important;border-radius:2px;background:var(--panel)!important;border:2px solid var(--cyan)!important}
+.sticky-resize{border-color:var(--cyan)!important}
+.react-flow__node.react-flow__node-arrow{pointer-events:none}
+.free-arrow{position:relative;pointer-events:none;color:var(--text)}
+.free-arrow svg{display:block;overflow:visible}
+.free-arrow .hit{stroke:transparent;stroke-width:20;pointer-events:stroke;cursor:move}
+.free-arrow .shaft{stroke:currentColor;stroke-width:3;stroke-linecap:round;pointer-events:none}
+.free-arrow.on{color:var(--cyan)}
+.arrow-end{position:absolute;width:16px;height:16px;border-radius:50%;transform:translate(-50%,-50%);background:var(--panel);border:2px solid var(--cyan);cursor:grab;pointer-events:all}
+.free-arrow .arrow-x{position:absolute;transform:translate(-50%,-50%);pointer-events:all}
+.react-flow__handle.conn-handle{width:calc(12px * min(calc(1 / var(--canvas-zoom, 1)), 3));height:calc(12px * min(calc(1 / var(--canvas-zoom, 1)), 3));min-width:0;min-height:0;background:var(--panel);border:2px solid #5A6B7E;opacity:0;z-index:6;transition:opacity 120ms}
+.react-flow__node:hover .conn-handle,.react-flow__node.selected .conn-handle,.conn-handle.connectingfrom,.conn-handle.connectingto{opacity:1}
+.react-flow__edge.selected .react-flow__edge-path{stroke:var(--cyan)!important}
+/* Note and Arrow buttons: stacked on the left, just above the zoom buttons */
+.react-flow__panel.board-tools{flex-direction:column;align-items:stretch;gap:6px;margin:0 0 162px 15px;border-radius:12px}
+.react-flow__panel.board-tools .btn{justify-content:center;white-space:nowrap}
+/* Light mode: project cards are solid dark navy with light text (a color picked on the card still wins) */
+[data-theme="light"] .node-card[data-kind="initiative"]:not(.has-color){--text:#F3F6FA;--text-2:#C8D3E1;--text-3:#9FB1C8;--panel:#2E4C7D;--line:rgba(255,255,255,.18);--line-strong:rgba(255,255,255,.35);background:linear-gradient(180deg,#27467A 0%,#1B355F 100%);border-color:#142A4D;color:var(--text)}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]) .node-card[data-kind="initiative"]:not(.has-color){--text:#F3F6FA;--text-2:#C8D3E1;--text-3:#9FB1C8;--panel:#2E4C7D;--line:rgba(255,255,255,.18);--line-strong:rgba(255,255,255,.35);background:linear-gradient(180deg,#27467A 0%,#1B355F 100%);border-color:#142A4D;color:var(--text)}}
+/* Sticky note text grows or shrinks to fill the note */
+.sticky p:not(.sticky-measure):not(.empty),.sticky textarea{font-size:var(--fit,15px);line-height:1.25}
+.sticky p.sticky-measure{position:absolute;left:14px;top:12px;width:calc(100% - 28px);height:auto;margin:0;visibility:hidden;pointer-events:none;white-space:pre-wrap;overflow-wrap:normal;word-break:normal;line-height:1.25;overflow:visible}
+</style>
+<a class="skip" href="#canvas">Skip to canvas</a>
+<div id="root"><div class="boot" role="status">Loading the Chassis canvas…</div></div>
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script>
+/* React 18 ships no UMD jsx-runtime; React Flow's UMD build expects one. */
+(function(){var R=window.React;function jsx(t,p,k){return R.createElement(t,k===undefined?p:Object.assign({},p,{key:k}));}
+window.jsxRuntime={jsx:jsx,jsxs:jsx,Fragment:R.Fragment};})();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@xyflow/react@12.12.1/dist/umd/index.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@dagrejs/dagre@3.1.3/dist/dagre.min.js"></script>
+<script>
+(()=>{var ho=window.React;var{useEffect:z,useMemo:Pe,useRef:B,useState:x,useCallback:pa,useLayoutEffect:At}=ho;var Mt=(e)=>window.ReactDOM.createRoot(e);var go=window.ReactFlow,{Background:Pt,Controls:Lt,MiniMap:Rt,ReactFlow:It,ReactFlowProvider:jt,useEdgesState:Ft,useNodesInitialized:Bt,useNodesState:Ht,useReactFlow:We,Handle:De,Position:Ne,NodeResizer:Kt,Panel:zt}=go;var Ge=["#FFE58F","#FFC2D4","#C3F0B0","#BFE3FF","#E2D4FF"],Ee={w:220,h:160},qe=24,Yt="#5A6B7E";function He({on:e=!0}){if(!e)return null;return React.createElement(React.Fragment,null,[["c-top",Ne.Top],["c-right",Ne.Right],["c-bottom",Ne.Bottom],["c-left",Ne.Left]].map(([t,n])=>React.createElement(De,{key:t,id:t,type:"source",position:n,className:"conn-handle nodrag",tabIndex:-1})))}function Ut({data:e,selected:t}){let[n,o]=x(!1),[s,r]=x(e.text||""),l=B(null),u=B(null),f=B(null),[h,c]=x(15);z(()=>{if(!n)r(e.text||"")},[e.text,n]),At(()=>{let g=u.current,_=f.current;if(!g||!_)return;let b=()=>{if(!s.trim()){c(15);return}let D={w:g.clientWidth-28,h:g.clientHeight-24},m=10,L=160,j=10;while(m<=L){let T=m+L>>1;if(_.style.fontSize=`${T}px`,_.scrollHeight<=D.h&&_.scrollWidth<=D.w)j=T,m=T+1;else L=T-1}c(j)};b();let S=new ResizeObserver(b);return S.observe(g),()=>S.disconnect()},[s]),z(()=>{if(n)l.current?.focus()},[n]);function y(){if(o(!1),s!==(e.text||""))e.onChange({text:s})}return React.createElement("div",{ref:u,className:`sticky${t?" on":""}`,style:{background:e.color||Ge[0],"--fit":`${h}px`},onDoubleClick:(g)=>{if(!e.canEdit)return;g.stopPropagation(),o(!0)}},React.createElement(Kt,{isVisible:Boolean(t&&e.canEdit),minWidth:120,minHeight:80,lineClassName:"sticky-resize",handleClassName:"sticky-grip",onResizeEnd:(g,_)=>e.onChange({x:_.x,y:_.y,w:_.width,h:_.height})}),React.createElement("p",{ref:f,className:"sticky-measure","aria-hidden":"true"},s),n?React.createElement("textarea",{ref:l,className:"nodrag nopan nowheel",value:s,"aria-label":"Sticky note text",onChange:(g)=>r(g.target.value),onBlur:y,onKeyDown:(g)=>{if(g.stopPropagation(),g.key==="Escape")r(e.text||""),o(!1)}}):React.createElement("p",{className:s?"":"empty"},s||(e.canEdit?"Double-click to write":"")),t&&e.canEdit&&!n?React.createElement("div",{className:"sticky-tools nodrag nopan"},Ge.map((g)=>React.createElement("button",{key:g,type:"button",className:`dot-btn${g===e.color?" on":""}`,style:{background:g},"aria-label":"Note color",onClick:(_)=>{_.stopPropagation(),e.onChange({color:g})}})),React.createElement("button",{type:"button",className:"x-btn","aria-label":"Delete note",onClick:(g)=>{g.stopPropagation(),e.onRemove()}},"✕")):null,React.createElement(He,null))}function Le(e){let t=Math.min(e.x1,e.x2)-qe,n=Math.min(e.y1,e.y2)-qe;return{x:t,y:n,w:Math.abs(e.x2-e.x1)+qe*2,h:Math.abs(e.y2-e.y1)+qe*2}}function Vt({data:e,selected:t,positionAbsoluteX:n,positionAbsoluteY:o}){let s=We(),[r,l]=x(null),u=r||e.item,f=Le(u),h=n??f.x,c=o??f.y,y=r?{x:0,y:0}:{x:h-f.x,y:c-f.y},g={x:u.x1-f.x,y:u.y1-f.y},_={x:u.x2-f.x,y:u.y2-f.y};function b(D,m){m.stopPropagation(),m.preventDefault();let L={x1:e.item.x1+y.x,y1:e.item.y1+y.y,x2:e.item.x2+y.x,y2:e.item.y2+y.y},j=L,T=(q)=>{let R=s.screenToFlowPosition({x:q.clientX,y:q.clientY});j=D===1?{...L,x1:R.x,y1:R.y}:{...L,x2:R.x,y2:R.y},l(j)},O=()=>{window.removeEventListener("pointermove",T),window.removeEventListener("pointerup",O),l(null),e.onChange(j)};window.addEventListener("pointermove",T),window.addEventListener("pointerup",O)}let S=`arrowhead-${e.id}`;return React.createElement("div",{className:`free-arrow${t?" on":""}`,style:{width:f.w,height:f.h}},React.createElement("svg",{width:f.w,height:f.h},React.createElement("defs",null,React.createElement("marker",{id:S,viewBox:"0 0 10 10",refX:"8",refY:"5",markerWidth:"7",markerHeight:"7",orient:"auto-start-reverse"},React.createElement("path",{d:"M0 0 L10 5 L0 10 z",fill:"currentColor"}))),React.createElement("line",{className:"hit",x1:g.x,y1:g.y,x2:_.x,y2:_.y}),React.createElement("line",{className:"shaft",x1:g.x,y1:g.y,x2:_.x,y2:_.y,markerEnd:`url(#${S})`})),t&&e.canEdit?React.createElement(React.Fragment,null,React.createElement("span",{className:"arrow-end nodrag nopan",style:{left:g.x,top:g.y},onPointerDown:(D)=>b(1,D)}),React.createElement("span",{className:"arrow-end nodrag nopan",style:{left:_.x,top:_.y},onPointerDown:(D)=>b(2,D)}),React.createElement("button",{type:"button",className:"x-btn arrow-x nodrag nopan",style:{left:(g.x+_.x)/2,top:(g.y+_.y)/2},"aria-label":"Delete arrow",onClick:(D)=>{D.stopPropagation(),e.onRemove()}},"✕")):null)}function Wt(e,t,n,o){let s=[],r=[];for(let u of e){if(u.scope!==t)continue;if(u.kind==="note")s.push({id:`note:${u.id}`,type:"sticky",position:{x:u.x,y:u.y},width:u.w||Ee.w,height:u.h||Ee.h,style:{width:u.w||Ee.w,height:u.h||Ee.h},draggable:o.canEdit,zIndex:2,data:{id:u.id,item:u,text:u.text,color:u.color,canEdit:o.canEdit,board:!0,onChange:(f)=>o.update(u,f),onRemove:()=>o.remove(u)}});if(u.kind==="arrow"){let f=Le(u);s.push({id:`arrow:${u.id}`,type:"arrow",position:{x:f.x,y:f.y},draggable:o.canEdit,zIndex:3,data:{id:u.id,item:u,canEdit:o.canEdit,board:!0,onChange:(h)=>o.update(u,h),onRemove:()=>o.remove(u)}})}}let l=new Set([...n,...s.map((u)=>u.id)]);for(let u of e){if(u.scope!==t||u.kind!=="link"||!l.has(u.source)||!l.has(u.target))continue;r.push({id:`link:${u.id}`,source:u.source,target:u.target,sourceHandle:u.sourceHandle||"c-right",targetHandle:u.targetHandle||"c-left",type:"default",zIndex:1,data:{board:!0,item:u},markerEnd:{type:"arrowclosed",width:18,height:18,color:Yt},style:{stroke:Yt,strokeWidth:2.5}})}return{nodes:s,edges:r}}var bo=new Set(["green","yellow","red","unknown"]);function Se(e){return e==null?"":String(e)}function yo(e){return bo.has(e?.health?.color)?e.health.color:"unknown"}function Ze(e){if(!e)return"No committed activity";let t=new Date(e);if(Number.isNaN(t.getTime()))return"No committed activity";return new Intl.DateTimeFormat("en-US",{timeZone:"America/Phoenix",dateStyle:"medium",timeStyle:"short"}).format(t)}function Te(e,t){return{id:e.id,kind:t,title:Se(e.title),health:yo(e),status:e.status||"planned",version:e.version,owner:Se(e.owner),next_step:Se(e.next_step),blocker_reason:Se(e.blocker_reason),due_at:Se(e.due_at),next_milestone:Se(e.next_milestone),milestone_due_at:Se(e.milestone_due_at),last_activity_at:Se(e.last_activity_at),counts:e.counts||null,progress:e.progress||null,depends_on:Array.isArray(e.depends_on)?e.depends_on.map(String):[],parent:Se(e.parent),notes:Se(e.notes),color:/^#[0-9a-f]{6}$/i.test(e.color||"")?e.color:"",childCount:Array.isArray(e.children)?e.children.length:0}}function qt(e){return(e||[]).map((t)=>({id:t.id,type:"venture",data:Te(t,"venture")}))}function Gt(e){let t=[],n=[];for(let s of e.initiatives||[]){t.push({id:s.id,type:"card",data:Te(s,"initiative")});let r=(l,u)=>{t.push({id:l.id,type:"card",data:Te(l,"task")}),n.push({id:`parent-${u}-${l.id}`,source:u,target:l.id,data:{kind:"parent",blocking:!1}});for(let f of(l.children||[]).filter((h)=>h.type==="task"))r(f,l.id)};for(let l of e.tasks?.[s.id]||[])r(l,s.id)}let o=new Set(t.map((s)=>s.id));for(let s of e.initiatives||[])if(s.parent&&o.has(s.parent))n.push({id:`parent-${s.parent}-${s.id}`,source:s.parent,target:s.id,data:{kind:"parent",blocking:!1}});for(let s of e.graph?.edges||[]){if(!o.has(s.from)||!o.has(s.to))continue;let r=Boolean(s.blocking);n.push({id:`depends-${s.from}-${s.to}`,source:s.from,target:s.to,label:r?"BLOCKING":void 0,data:{kind:"depends",blocking:r}})}return{nodes:t,edges:n}}function Zt(e,t,n){let o={};for(let s of["title","status","next_step","notes"])if(n[s]!==void 0&&(n[s]||"")!==(t[s]||""))o[s]=n[s];if(e==="initiative"&&n.color!==void 0&&(n.color||"")!==(t.color||""))o.color=n.color||null;if(e==="task"){let s=n.due_at||null;if(s!==(t.due_at||null))o.due_at=s;let r=n.status==="blocked"?n.blocker_reason:null,l=t.status==="blocked"?t.blocker_reason||null:null;if(r!==l)o.blocker_reason=r}return o}function Xt(e,t){let n={};for(let o of Object.keys(e)){let s=t[o];if(Array.isArray(s))n[o]=[...s];else n[o]=s==null||s===""?null:s}return n}function Jt(e,t,n){if(!e||!t||e.id===t.id)return{ok:!1,message:"Choose two different tasks."};if(e.kind!=="task"||t.kind!=="task")return{ok:!1,message:"Only tasks can be linked."};let o=n?new Set(n):null;if(o&&(!o.has(e.id)||!o.has(t.id)))return{ok:!1,message:"invalid dependency"};let s=(t.depends_on||[]).filter((r)=>!o||o.has(r));if(s.includes(e.id))return{ok:!1,message:"Those tasks are already linked."};return{ok:!0,id:t.id,version:t.version,changes:{depends_on:[...s,e.id]}}}function Qt(e,t=[],n=[]){let o=new Set(n),s=e.filter((l)=>!o.has(l.id)),r=new Set(s.map((l)=>l.id));return{nodes:s,edges:t.filter((l)=>r.has(l.source)&&r.has(l.target))}}function en(e,t,n=2){if(!e||!t)return!1;return e.x<=t.x+n||e.y<=t.y+n||e.x>=t.x+t.width-n||e.y>=t.y+t.height-n}function tn(e,t,n){let o=e.slice(0,-1);for(let s=o.length-1;s>=0;s-=1)if(o[s].id===t)return o.map((r,l)=>l===s?{...r,version:n}:r);return o}function Xe(e=""){let t=/^#\/v\/([a-z][a-z0-9]*(?:-[a-z0-9]+)*)$/.exec(e);return t?t[1]:null}function ut(e){return{onMouseEnter:(t)=>e.onHover(e,t.currentTarget.getBoundingClientRect()),onMouseLeave:()=>e.onClear(),onFocus:(t)=>e.onHover(e,t.currentTarget.getBoundingClientRect()),onBlur:()=>e.onClear()}}function dt({data:e,label:t}){if(!e.onToggle||!e.childCount)return null;return React.createElement("button",{type:"button",className:`tree-toggle nodrag nopan${e.open?" on":""}`,"aria-expanded":Boolean(e.open),"aria-label":`${e.open?"Fold":"Show"} ${e.childCount} ${t} under ${e.title}`,title:e.open?"Fold up":`Show ${t}`,onClick:(n)=>{n.stopPropagation(),e.onToggle(e.id)},onDoubleClick:(n)=>n.stopPropagation()},React.createElement("span",{"aria-hidden":"true"},e.open?"▾":"▸"),React.createElement("span",{className:"mono"},e.childCount))}function Je({data:e,what:t}){if(!e.onAdd||!e.writes)return null;return React.createElement("button",{type:"button",className:"tree-toggle add nodrag nopan","aria-label":`Add ${t} under ${e.title}`,title:`Add ${t}`,"aria-disabled":e.canEdit?void 0:!0,onClick:(n)=>{if(n.stopPropagation(),e.canEdit)e.onAdd(e)},onDoubleClick:(n)=>n.stopPropagation()},React.createElement("span",{"aria-hidden":"true"},"+"))}function wo(e){return e.color?{"--accent":e.color}:void 0}function nn({data:e}){let t=e.counts?.blocked||0,n=Math.max(0,(e.counts?.tasks||0)-(e.counts?.done||0)-t);return React.createElement("div",{role:"button",tabIndex:0,"aria-label":e.title,"data-record-id":e.id,"data-kind":"venture","data-health":e.health,"data-task-count":e.counts?.tasks||0,className:`tile panel health-${e.health}${t?" has-block":""}`,onKeyDown:(o)=>{if(o.key==="Enter")o.preventDefault(),e.onOpen(e.id);if(o.key.toLowerCase()==="h"&&!o.metaKey&&!o.ctrlKey&&!o.altKey)o.preventDefault(),e.onHide?.(e.id)},...ut(e)},React.createElement("div",{className:"tile-band"},React.createElement("h3",null,e.title)),React.createElement("div",{className:"tile-body"},React.createElement("div",{className:"row"},React.createElement("p",{className:"mono tile-counts"},e.counts?.initiatives||0," projects · ",e.counts?.tasks||0," tasks"),React.createElement("span",{className:`blk ${t?"on":"off"}`},React.createElement("span",{className:"num"},t),React.createElement("span",{className:"mono"},"blocked"))),React.createElement("div",{className:"seg","aria-hidden":"true"},React.createElement("i",{className:"c-done",style:{flex:e.counts?.done||0}}),React.createElement("i",{className:"c-blocked",style:{flex:t}}),React.createElement("i",{className:"c-planned",style:{flex:n||1}})),React.createElement("p",{className:"legend"},React.createElement("span",null,React.createElement("i",{className:"sw c-done"}),e.counts?.done||0," done"),React.createElement("span",null,React.createElement("i",{className:"sw c-blocked"}),t," blocked"),React.createElement("span",null,React.createElement("i",{className:"sw c-planned"}),n," open")),React.createElement("div",{className:"tile-foot"},e.writes?React.createElement("button",{type:"button",className:"btn ghost nodrag nopan","aria-describedby":e.canEdit?void 0:"editing-paused","aria-disabled":e.canEdit?void 0:!0,title:e.canEdit?void 0:"Reconnect to edit",onClick:(o)=>{if(o.stopPropagation(),e.canEdit)e.onEdit(e)}},"Edit"):null,React.createElement("span",{className:"card-tools"},React.createElement(Je,{data:e,what:"a project"}),React.createElement(dt,{data:e,label:"projects"})))),React.createElement(De,{className:"tree-handle",type:"source",position:Ne.Right,isConnectable:!1,tabIndex:-1}),React.createElement(He,null))}function on({data:e}){return React.createElement("div",{role:"button",tabIndex:0,"aria-label":e.title,"data-record-id":e.id,"data-kind":e.kind,"data-health":e.health,"data-status":e.status,className:`node-card panel health-${e.health}${e.status==="blocked"?" is-blocked":""}${e.color?" has-color":""}`,style:wo(e),onPointerDown:(t)=>{if(!e.canEdit||!matchMedia("(max-width: 375px)").matches||t.target.closest("button"))return;t.stopPropagation(),e.onEdit?.(e)},onKeyDown:(t)=>{if(t.key==="Enter"){if(t.preventDefault(),e.canEdit)e.onEdit(e)}if(t.key.toLowerCase()==="h"&&!t.metaKey&&!t.ctrlKey&&!t.altKey)t.preventDefault(),e.onHide?.(e.id)},...ut(e)},React.createElement(De,{className:"nodrag",type:"target",position:Ne.Left,isConnectable:e.kind==="task",tabIndex:-1}),React.createElement("span",{className:"card-top"},React.createElement("span",{className:`pill s-${e.status}`},String(e.status||"").replaceAll("_"," ")),React.createElement("span",{className:"card-tools"},e.kind==="initiative"?React.createElement(Je,{data:e,what:"a sub-project or task"}):e.kind==="task"?React.createElement(Je,{data:e,what:"a sub-task"}):null,e.tree?React.createElement(dt,{data:e,label:"cards"}):null)),React.createElement("span",{className:"t"},e.title),e.writes?React.createElement("button",{type:"button",className:"btn ghost nodrag nopan","aria-describedby":e.canEdit?void 0:"editing-paused","aria-disabled":e.canEdit?void 0:!0,title:e.canEdit?void 0:"Reconnect to edit",onClick:(t)=>{if(t.stopPropagation(),e.canEdit)e.onEdit(e)}},"Edit"):null,React.createElement(De,{className:"nodrag",type:"source",position:Ne.Right,isConnectable:e.kind==="task",tabIndex:-1}),React.createElement(He,null))}function an({data:e}){return React.createElement("div",{role:"button",tabIndex:0,"aria-label":e.title,"data-record-id":e.id,"data-kind":"task","data-status":e.status,className:`mini-card panel health-${e.health}${e.status==="blocked"?" is-blocked":""}`,onKeyDown:(t)=>{if(t.key==="Enter"){if(t.preventDefault(),e.canEdit)e.onEdit(e)}},...ut(e)},React.createElement(De,{className:"tree-handle",type:"target",position:Ne.Left,isConnectable:!1,tabIndex:-1}),React.createElement("i",{className:`dot s-${e.status}`,"aria-hidden":"true"}),React.createElement("span",{className:"t"},e.title),React.createElement("span",{className:"sr"},", ",String(e.status||"").replaceAll("_"," ")),React.createElement("span",{className:"card-tools"},React.createElement(Je,{data:e,what:"a sub-task"}),React.createElement(dt,{data:e,label:"sub-tasks"})),React.createElement(De,{className:"tree-handle",type:"source",position:Ne.Right,isConnectable:!1,tabIndex:-1}),React.createElement(He,null))}function ko(e){if(!e)return"";if(e.counts)return`${e.counts.initiatives} projects, ${e.counts.tasks} tasks, ${e.counts.blocked} blocked`;if(e.progress)return`${e.progress.done} of ${e.progress.total} tasks done`;if(e.kind==="task")return e.childCount?`${e.childCount} ${e.childCount===1?"sub-task":"sub-tasks"}`:"No sub-tasks";return e.kind||""}function sn({record:e}){return React.createElement("aside",{className:"hover-slot panel",role:"tooltip","aria-label":e?e.title:"Card details"},e?React.createElement(React.Fragment,null,React.createElement("p",{className:"mono"},{venture:"venture",initiative:"project",task:"task"}[e.kind]||e.kind),React.createElement("h4",{title:e.title},e.title),React.createElement("dl",null,React.createElement("div",null,React.createElement("dt",null,"Next"),React.createElement("dd",null,e.next_milestone||e.next_step||"None")),React.createElement("div",null,React.createElement("dt",null,"Counts"),React.createElement("dd",null,ko(e))),React.createElement("div",null,React.createElement("dt",null,"Activity"),React.createElement("dd",null,Ze(e.last_activity_at))))):React.createElement("p",{className:"mono"},"Hover or focus a card. Its details stay in this strip."))}var ze={width:420,height:220},pt={width:260,height:140},mt={width:250,height:58},ft=70,rn=18,vo=10,Ke=48,xo=(e)=>{let t=[],n=(o)=>o.children.forEach((s)=>{if(s.type==="task")t.push(s);n(s)});return n(e),{done:t.filter((o)=>o.status==="done").length,total:t.length}};function ht(e,t,n,o,s,r,l,u){let f=n,h=t;for(let c of e){if(c.type==="task"){let b=r.has(c.id),S=`tree-${c.id}`;l.push({id:S,type:"mini",draggable:!1,selectable:!1,data:{...Te(c,"task"),tree:!0,root:o.id,offset:{x:t,y:f},open:b}}),u.push({id:`tree-edge-${s}-${c.id}`,source:s,target:S,data:{kind:"parent",blocking:!1}}),h=Math.max(h,t+mt.width);let D=mt.height;if(b&&c.children.length){let m=ht(c.children,t+mt.width+ft,f,o,S,r,l,u);D=Math.max(D,m.height),h=Math.max(h,m.right)}f+=D+vo;continue}let y=r.has(c.id),g=`tree-${c.id}`;l.push({id:g,type:"card",draggable:!1,selectable:!1,data:{...Te({...c,progress:xo(c)},"initiative"),tree:!0,root:o.id,offset:{x:t,y:f},open:y}}),u.push({id:`tree-edge-${s}-${c.id}`,source:s,target:g,data:{kind:"parent",blocking:!1}}),h=Math.max(h,t+pt.width);let _=pt.height;if(y&&c.children.length){let b=ht(c.children,t+pt.width+ft,f,o,g,r,l,u);_=Math.max(_,b.height),h=Math.max(h,b.right)}f+=_+rn}return{height:Math.max(0,f-n-rn),right:h}}function No(e,t){let n=[],o=[],s=ht(e.children,ze.width+ft,0,e,e.id,t,n,o);return{nodes:n,edges:o,width:Math.max(ze.width,s.right),height:Math.max(ze.height,s.height)}}function Co(e,t){return e.x<t.x+t.width+Ke&&t.x<e.x+e.width+Ke&&e.y<t.y+t.height+Ke&&t.y<e.y+e.height+Ke}function ln(e,t,n){let o=Object.fromEntries(t.map((c)=>[c.id,c])),s={};for(let c of e){let y=o[c.id];s[c.id]=y&&n.has(c.id)&&y.children.length?No(y,n):{nodes:[],edges:[],width:ze.width,height:ze.height}}if(!Object.values(s).some((c)=>c.nodes.length))return{nodes:e,edges:[]};let r=[...e].sort((c,y)=>c.position.x-y.position.x||c.position.y-y.position.y),l=[],u={};for(let c of r){let y=s[c.id],g={x:c.position.x,y:c.position.y,width:y.width,height:y.height};for(let _=0;_<200;_+=1){let b=l.find((S)=>Co(g,S));if(!b)break;g.x=b.x+b.width+Ke+1}l.push(g),u[c.id]={x:g.x,y:g.y}}let f=[],h=[];for(let c of e){let y=u[c.id];f.push({...c,position:y,data:{...c.data,open:n.has(c.id)}});for(let g of s[c.id].nodes)f.push({...g,position:{x:y.x+g.data.offset.x,y:y.y+g.data.offset.y}});h.push(...s[c.id].edges)}return{nodes:f,edges:h}}var gt=window.dagre;var Re={venture:{width:420,height:220},card:{width:260,height:120}};function Ie(e){let t=Math.round((e?.x||0)*100)/100,n=Math.round((e?.y||0)*100)/100;return{x:Number.isFinite(t)?Math.max(-1e6,Math.min(1e6,t)):0,y:Number.isFinite(n)?Math.max(-1e6,Math.min(1e6,n)):0}}function un(e={}){let t=Ie(e),n=Math.round((e.zoom??1)*100)/100;return{...t,zoom:Number.isFinite(n)?Math.min(4,Math.max(0.1,n)):1}}function cn(e){let t=e.some((n)=>n.type==="venture")?3:4;return e.map((n,o)=>{let s=Re[n.type]||Re.card;return Ie({x:o%t*(s.width+48),y:Math.floor(o/t)*(s.height+40)})})}function dn(e,t=[],n={}){let o=e.filter((r)=>!n[r.id]),s={};if(o.length){let r=new gt.graphlib.Graph;r.setDefaultEdgeLabel(()=>({})),r.setGraph({rankdir:"LR",nodesep:48,ranksep:140,marginx:24,marginy:24});let l=new Set(o.map((f)=>f.id));if(!t.some((f)=>l.has(f.source)&&l.has(f.target)))cn(o).forEach((f,h)=>{s[o[h].id]=f});else{for(let h of o)r.setNode(h.id,{...Re[h.type]||Re.card});for(let h of t)if(l.has(h.source)&&l.has(h.target))r.setEdge(h.source,h.target);if(gt.layout(r),o.forEach((h)=>{let c=Re[h.type]||Re.card,y=r.node(h.id);s[h.id]=Ie({x:y.x-c.width/2,y:y.y-c.height/2})}),new Set(Object.values(s).map((h)=>`${h.x},${h.y}`)).size!==o.length)cn(o).forEach((h,c)=>{s[o[c].id]=h})}}return e.map((r)=>({...r,position:n[r.id]?Ie(n[r.id]):s[r.id]}))}var _o=[],So={venture:nn,card:on,mini:an,sticky:Ut,arrow:Vt},Eo={top:"24px",left:"24px",right:"210px",bottom:"150px"};function yt(e){document.querySelector('[data-testid="command-canvas"]')?.style.setProperty("--canvas-zoom",String(e||1))}function bt(e){let t=matchMedia("(prefers-reduced-motion: reduce)").matches,n=matchMedia("(max-width: 375px)").matches,o=n?{top:"12px",left:"12px",right:"12px",bottom:"12px"}:Eo;e.fitView({duration:t?0:250,padding:o,minZoom:n?0.5:0.1,maxZoom:n?1:0.9}),yt(e.getViewport().zoom)}function $o(e){let t=Boolean(e.data?.blocking),n=e.data?.kind==="parent";return{...e,type:"smoothstep",style:{stroke:t?"var(--red)":n?"var(--slate)":"var(--cyan)",strokeWidth:t?2.5:2,strokeDasharray:n?void 0:"6 6"},labelStyle:{fill:"var(--red)",fontWeight:600},labelBgStyle:{fill:"var(--panel)",fillOpacity:0.92},labelBgPadding:[4,2],labelBgBorderRadius:4}}function Do(e,t){return{...e,data:{...e.data,writes:t.current.writes,canEdit:t.current.canEdit,onOpen:(n)=>t.current.onOpen(n),onHide:e.data?.tree?void 0:(n)=>t.current.onHide?.(n),onToggle:(n)=>t.current.onToggle?.(n),onAdd:t.current.onAdd?(n)=>t.current.onAdd(n):void 0,onEdit:(n)=>t.current.canEdit&&t.current.onEdit(n),onHover:(n,o)=>t.current.onHover(n,o),onClear:()=>t.current.onClear()}}}function To({model:e,layout:t,writes:n,canEdit:o,onLayout:s,onOpen:r,onEdit:l,onHover:u,onClear:f,onHide:h,onLink:c,onToggle:y,onAdd:g,fitSignal:_,onPausedMove:b,items:S=_o,scope:D="board",onItemAdd:m,onItemUpdate:L,onItemRemove:j}){let T=We(),O=B(null),q=B({});q.current={onOpen:r,onEdit:l,onHover:u,onClear:f,onHide:h,onToggle:y,onAdd:g,writes:n,canEdit:o};let R=B(new Set),J=B(0),[ee,ie,ue]=Ht([]),[re,C,H]=Ft([]),Z=Bt(),te=B(!1),[oe,fe]=x(null),[ae,be]=x(null),M=B({});M.current={canEdit:o,update:(p,w)=>L?.(p,w),remove:(p)=>j?.(p)};let K=B(0);z(()=>{let p=dn(e.nodes,e.edges,t.positions||{}),w=[];if(e.tree){let A=ln(p,e.tree.ventures,e.tree.expanded);p=A.nodes,w=A.edges}let E=Wt(S,D,p.map((A)=>A.id),{canEdit:o,update:(A,X)=>M.current.update(A,X),remove:(A)=>M.current.remove(A)});if(ae)E.nodes.push({id:"arrow:draft",type:"arrow",position:{x:Le(ae).x,y:Le(ae).y},draggable:!1,selectable:!1,zIndex:3,data:{id:"draft",item:ae,canEdit:!1,board:!0,onChange(){},onRemove(){}}});let N=[...p.map((A)=>Do(A,q)),...E.nodes];ie((A)=>{let X=Object.fromEntries(A.map((U)=>[U.id,U]));return N.map((U)=>X[U.id]?{...U,measured:X[U.id].measured,selected:X[U.id].selected,position:R.current.has(U.id)?X[U.id].position:U.position}:U)}),C((A)=>{let X=Object.fromEntries(A.map((U)=>[U.id,U.selected]));return[...[...e.edges,...w].map($o),...E.edges.map((U)=>({...U,selected:X[U.id]}))]})},[e,t.positions,n,o,ie,C,S,D,ae]),z(()=>{function p(w){if(!["Delete","Backspace"].includes(w.key)||!o)return;if(w.target.closest?.('input, textarea, select, [contenteditable="true"]'))return;let E=[...T.getNodes().filter((N)=>N.selected&&N.data?.board&&N.data.item).map((N)=>N.data.item),...T.getEdges().filter((N)=>N.selected&&N.data?.board).map((N)=>N.data.item)];if(!E.length)return;w.preventDefault(),E.forEach((N)=>j?.(N))}return window.addEventListener("keydown",p),()=>window.removeEventListener("keydown",p)},[o,T,j]);function G(){let p=document.querySelector('[data-testid="command-canvas"] .react-flow')?.getBoundingClientRect(),w=p?T.screenToFlowPosition({x:p.left+p.width/2,y:p.top+p.height/2}):{x:0,y:0},E=Math.round(Math.random()*40-20);m?.({kind:"note",x:Math.round(w.x-Ee.w/2+E),y:Math.round(w.y-Ee.h/2+E),w:Ee.w,h:Ee.h,text:"",color:Ge[0]})}function Y(p){if(oe!=="arrow"||p.button!==0||!p.target.closest(".react-flow__pane")||p.target.closest(".react-flow__node"))return!1;if(p.preventDefault(),p.stopPropagation(),p.type!=="pointerdown")return!0;let w=T.screenToFlowPosition({x:p.clientX,y:p.clientY}),E={x1:w.x,y1:w.y,x2:w.x,y2:w.y},N=(X)=>{let U=T.screenToFlowPosition({x:X.clientX,y:X.clientY});E={...E,x2:U.x,y2:U.y},be(E)},A=()=>{if(window.removeEventListener("pointermove",N),window.removeEventListener("pointerup",A),window.removeEventListener("pointercancel",A),be(null),fe(null),Math.hypot(E.x2-E.x1,E.y2-E.y1)>12)m?.({kind:"arrow",...Object.fromEntries(Object.entries(E).map(([X,U])=>[X,Math.round(U)]))})};return window.addEventListener("pointermove",N),window.addEventListener("pointerup",A),window.addEventListener("pointercancel",A),!0}function de(p){if(![p.sourceHandle,p.targetHandle].some((N)=>String(N||"").startsWith("c-"))){c?.(p);return}if(!o||p.source===p.target)return;let E=(N,A)=>String(N||"").startsWith("c-")?N:A;m?.({kind:"link",source:p.source,target:p.target,sourceHandle:E(p.sourceHandle,"c-right"),targetHandle:E(p.targetHandle,"c-left")})}function ye(p){let w=p.data?.item;if(!w)return;if(w.kind==="note")L?.(w,{x:Math.round(p.position.x),y:Math.round(p.position.y)});if(w.kind==="arrow"){let E=Le(w),N=Math.round(p.position.x-E.x),A=Math.round(p.position.y-E.y);if(N||A)L?.(w,{x1:w.x1+N,y1:w.y1+A,x2:w.x2+N,y2:w.y2+A})}}z(()=>()=>clearTimeout(J.current),[]),z(()=>{if(!Z||!ee.length||te.current)return;let p=!1;return document.fonts.ready.then(()=>{if(p||te.current)return;te.current=!0,bt(T)}),()=>{p=!0}},[Z,ee.length,T]),z(()=>{if(!_||K.current===_||ee.length!==e.nodes.length)return;K.current=_;let p=requestAnimationFrame(()=>bt(T));return()=>cancelAnimationFrame(p)},[_,ee.length,e.nodes.length,T]),z(()=>{let p=()=>{if(te.current)bt(T)};return window.addEventListener("resize",p),()=>window.removeEventListener("resize",p)},[T]),z(()=>{let p=document.querySelector('[data-testid="command-canvas"]');if(!p)return;let w=()=>p.querySelectorAll(".react-flow__attribution, .react-flow__attribution a").forEach((N)=>{N.tabIndex=-1});w();let E=new MutationObserver(w);return E.observe(p,{childList:!0,subtree:!0}),()=>E.disconnect()},[]);function Ce(p){if(!p.isPrimary)return;let w=p.target.closest("[data-record-id]"),E=p.target.closest("button, .react-flow__handle");O.current=n&&!o&&!p.button&&w&&!E?p.nativeEvent:null}function le(p){let w=O.current;if(!w||o||p.pointerId!==w.pointerId||p.buttons!==1)return;if(w.clientX===p.clientX&&w.clientY===p.clientY)return;O.current=null,b()}function we(p,w){let E=p.filter((N)=>!N.data?.tree&&!N.data?.board);if(!E.length&&!w)return;s(E.map((N)=>({id:N.id,position:N.position})),un(w||T.getViewport()))}function ke(p,w){let E=Object.fromEntries(((w?.length)?w:[p]).filter((N)=>N.type==="venture").map((N)=>[N.id,N.position]));if(!Object.keys(E).length)return;ie((N)=>N.map((A)=>E[A.data?.root]&&A.data?.offset?{...A,position:{x:E[A.data.root].x+A.data.offset.x,y:E[A.data.root].y+A.data.offset.y}}:A))}function v(p){if(!p.ctrlKey||p.button!==0||p.target.closest("button, input, textarea, select, .react-flow__minimap"))return!1;if(p.preventDefault(),p.stopPropagation(),p.type!=="pointerdown")return!0;let w={x:p.clientX,y:p.clientY,view:T.getViewport()},E=(A)=>T.setViewport({x:w.view.x+A.clientX-w.x,y:w.view.y+A.clientY-w.y,zoom:w.view.zoom}),N=()=>{window.removeEventListener("pointermove",E),window.removeEventListener("pointerup",N),window.removeEventListener("pointercancel",N),we([],T.getViewport())};return window.addEventListener("pointermove",E),window.addEventListener("pointerup",N),window.addEventListener("pointercancel",N),!0}function ne(p,w){if(w.data?.board||p.target.closest("button, .react-flow__handle"))return;if(p.ctrlKey||p.shiftKey||p.metaKey)return;if(matchMedia("(max-width: 375px)").matches&&w.type==="card")return;let E=w.data;if(clearTimeout(J.current),w.type==="venture"){J.current=setTimeout(()=>{if(o)q.current.onEdit(E)},240);return}if(o)q.current.onEdit(E)}function he(p,w){if(p.target.closest("button, .react-flow__handle"))return;if(clearTimeout(J.current),w.type==="venture")q.current.onOpen(w.id);else if(w.data?.tree&&w.data.root)q.current.onOpen(w.data.root)}function Oe(p,w,E){if((E||[w]).filter((X)=>X.data?.board).forEach(ye),w.data?.board){we((E||[]).filter((X)=>!X.data?.board));return}let N=document.querySelector(".react-flow")?.getBoundingClientRect(),A={x:p.clientX,y:p.clientY};if(N&&en(A,N))h?.(w.id);else we(E)}return React.createElement(It,{nodes:ee,edges:re,onNodesChange:ue,onEdgesChange:H,nodeTypes:So,onPointerDownCapture:(p)=>{if(!v(p)&&!Y(p))Ce(p)},onMouseDownCapture:(p)=>{if(!v(p))Y(p)},onContextMenuCapture:(p)=>{if(p.ctrlKey)p.preventDefault()},onPointerMoveCapture:le,onPointerCancelCapture:()=>{O.current=null},onPointerUpCapture:()=>{O.current=null},onNodeDragStart:(p,w,E)=>{R.current=new Set(((E?.length)?E:[w]).map((N)=>N.id)),clearTimeout(J.current)},onNodeDrag:(p,w,E)=>ke(w,E),onNodeDragStop:(p,w,E)=>{R.current=new Set,ke(w,E),Oe(p,w,E)},onNodeClick:ne,onNodeDoubleClick:he,zoomOnDoubleClick:!1,onMove:(p,w)=>yt(w.zoom),onMoveEnd:(p,w)=>{yt(w.zoom),we([],w)},minZoom:matchMedia("(max-width: 375px)").matches?0.5:0.1,maxZoom:4,nodesDraggable:o&&!matchMedia("(max-width: 375px)").matches,nodesConnectable:o,connectionMode:"loose",deleteKeyCode:null,panOnScroll:!0,fitView:!1,selectionOnDrag:oe!=="arrow",panOnDrag:[1],selectionMode:"partial",multiSelectionKeyCode:["Shift","Meta"],nodesFocusable:!1,edgesFocusable:!1,tabIndex:-1,onConnect:de,connectionLineStyle:{stroke:"#5A6B7E",strokeWidth:2.5},colorMode:window.chassisTheme()==="light"?"light":"dark",proOptions:{hideAttribution:!1}},React.createElement(Pt,{gap:48,color:"var(--line)"}),o&&m?React.createElement(zt,{position:"bottom-left",className:"board-tools"},React.createElement("button",{type:"button",className:"btn ghost small",onClick:G},"+ Note"),React.createElement("button",{type:"button",className:`btn ghost small${oe==="arrow"?" on":""}`,"aria-pressed":oe==="arrow",onClick:()=>fe((p)=>p==="arrow"?null:"arrow")},oe==="arrow"?"Drag to draw":"↗ Arrow")):null,React.createElement(Lt,{showInteractive:!1}),React.createElement(Rt,{pannable:!0,zoomable:!0,style:{width:180,height:120},position:"bottom-right"}))}function pn(e){return React.createElement("div",{className:"flow-wrap","data-testid":"command-canvas","data-task-count":e.model.nodes.filter((t)=>t.data?.kind==="task").length},React.createElement(jt,null,React.createElement(To,{key:e.model.view,...e,onHover:e.onHover,onClear:e.onClear})))}var wt=["zoom into <venture>","show only blocked","show all","clear all but active","fit","back"];function mn(e){return String(e||"").trim().toLowerCase().replace(/[.]/g,"").replace(/\s+/g," ")}function Oo(e,t){let n=mn(t);if(!e||!n)return 0;if(n===e)return 100;if(n.startsWith(e))return 90;if(n.split(" ").some((o)=>o.startsWith(e)))return 80;if(e.length>=4&&n.includes(e))return 70;return 0}function Ao(e,t=[]){let n=t.map((o)=>({...o,score:Oo(e,o.title)})).filter((o)=>o.score>0).sort((o,s)=>s.score-o.score||o.title.localeCompare(s.title));if(!n.length||n[1]&&n[0].score===n[1].score)return null;return{id:n[0].id,title:n[0].title}}function fn(e,t=[]){let n=mn(e);if(n==="fit")return{command:"fit"};if(n==="back")return{command:"back"};if(n==="show all")return{command:"show-all"};if(n==="show only blocked")return{command:"only-blocked"};if(n==="clear all but active")return{command:"only-active"};let o=/^zoom into (.+)$/.exec(n);if(o){let s=Ao(o[1],t);if(s)return{command:"zoom",id:s.id,title:s.title}}return{command:"unknown",supported:wt}}function Mo(e){if((e.data?.kind||e.type)==="venture")return(e.data?.counts?.blocked||0)>0;return e.data?.status==="blocked"}function Po(e){if((e.data?.kind||e.type)==="venture"){let t=e.data?.counts||{};return(t.tasks||0)-(t.done||0)>0}return e.data?.status==="in_progress"||e.data?.status==="blocked"}function hn(e,t=[],n="show-all"){let o=n==="only-blocked"?Mo:n==="only-active"?Po:null;if(!o)return{nodes:e,edges:t};let s=e.filter(o),r=new Set(s.map((l)=>l.id));return{nodes:s,edges:t.filter((l)=>r.has(l.source)&&r.has(l.target))}}function gn({open:e,ventures:t,onClose:n,onRun:o}){let[s,r]=x(""),[l,u]=x("");if(z(()=>{if(e)r(""),u("")},[e]),!e)return null;function f(h){h.preventDefault();let c=fn(s,t);if(c.command==="unknown")u(c.supported.join(", "));else o(c),n()}return React.createElement(React.Fragment,null,React.createElement("div",{className:"scrim on",onClick:n}),React.createElement("form",{className:"command panel",role:"dialog","aria-label":"Command",onSubmit:f},React.createElement("label",{className:"sr",htmlFor:"command-input"},"Command"),React.createElement("input",{id:"command-input",autoFocus:!0,value:s,onChange:(h)=>r(h.target.value),placeholder:"zoom into Ridgeview HOA"}),React.createElement("p",{role:"status"},l?`Supported: ${l}`:wt.join(", ")),React.createElement("button",{className:"btn",type:"submit"},"Run")))}var Lo=["planned","in_progress","blocked","done"],je={venture:"Venture",initiative:"Project",task:"Task"};function Fe(e,t){if(e==="initiative")return[...t.venture.map((n)=>({...n,group:"Ventures"})),...t.initiative.map((n)=>({...n,group:"Projects"}))];if(e==="task")return[...t.initiative.map((n)=>({...n,group:"Projects"})),...(t.task||[]).map((n)=>({...n,group:"Tasks (as a sub-task)"}))];return[]}function kt({id:e,value:t,choices:n,disabled:o,onChange:s}){let r=[...new Set(n.map((l)=>l.group))];return React.createElement("select",{id:e,name:"parent",value:t,disabled:o,onChange:(l)=>s(l.target.value)},r.map((l)=>React.createElement("optgroup",{key:l,label:l},n.filter((u)=>u.group===l).map((u)=>React.createElement("option",{key:u.id,value:u.id},u.label)))))}function Qe(e){return String(e||"").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,40).replace(/-+$/,"")||"card"}function bn({options:e,defaults:t,onClose:n,onCreate:o}){let s=B(null),[r,l]=x({type:t.type,parent:t.parent||"",title:"",status:"planned",next_step:"",blocker_reason:"",due_at:""}),[u,f]=x(!1),[h,c]=x("");z(()=>{s.current?.focus()},[]);let y=t.lock||null,g=t.kinds||["venture","initiative","task"],_=Fe(r.type,e);function b(m,L){l((j)=>{let T={...j,[m]:L};if(m==="type"){let O=Fe(L,e);T.parent=y?y.id:O.some((q)=>q.id===j.parent)?j.parent:L===t.type&&t.parent||O[0]?.id||""}return T})}async function S(m){if(m.preventDefault(),u)return;if(!r.title.trim()){c("Give the card a title.");return}if(r.type!=="venture"&&!r.parent){c(`Pick where this ${je[r.type].toLowerCase()} goes.`);return}if(r.type==="task"&&r.status==="blocked"&&!r.blocker_reason.trim()){c("Add a blocker reason when a task is blocked.");return}if(r.type==="task"&&r.due_at&&!/^\d{4}-\d{2}-\d{2}$/.test(r.due_at)){c("Write the due date as YYYY-MM-DD.");return}f(!0),c("");try{await o(r)}catch(L){c(L?.message||"The card was not saved. Try again."),f(!1)}}let D=r.type==="task";return React.createElement(React.Fragment,null,React.createElement("div",{className:"scrim on",onClick:()=>{if(!u)n()}}),React.createElement("form",{className:"drawer on editor-form",role:"dialog","aria-label":"Add a card",onSubmit:S},React.createElement("header",null,React.createElement("h2",null,y?`Add under ${y.title}`:"Add a card"),React.createElement("button",{type:"button",className:"x","aria-label":"Close",onClick:()=>{if(!u)n()}},"×")),React.createElement("div",{className:"body"},g.length>1?React.createElement("label",null,"Kind",React.createElement("select",{id:"new-type",name:"type",value:r.type,disabled:u,onChange:(m)=>b("type",m.target.value)},g.map((m)=>React.createElement("option",{key:m,value:m,disabled:m!=="venture"&&!Fe(m,e).length},y&&m==="initiative"&&y.kind==="initiative"?"Sub-project":je[m])))):React.createElement("p",{className:"drawer-kind mono"},"New ",y?.kind==="task"?"sub-task":je[r.type].toLowerCase()),r.type==="venture"?null:y?React.createElement("p",{className:"drawer-under"},"Under ",React.createElement("b",null,y.title)):React.createElement("label",null,"Goes under",React.createElement(kt,{id:"new-parent",value:r.parent,choices:_,disabled:u,onChange:(m)=>b("parent",m)})),React.createElement("label",null,"Title",React.createElement("input",{id:"new-title",name:"title",ref:s,value:r.title,readOnly:u,onChange:(m)=>b("title",m.target.value),required:!0,autoComplete:"off"})),React.createElement("label",null,"Status",React.createElement("select",{id:"new-status",name:"status",value:r.status,disabled:u,onChange:(m)=>b("status",m.target.value)},Lo.map((m)=>React.createElement("option",{key:m,value:m},m.replaceAll("_"," "))))),React.createElement("label",null,"Next step",React.createElement("input",{id:"new-next",name:"next_step",value:r.next_step,readOnly:u,onChange:(m)=>b("next_step",m.target.value),autoComplete:"off"})),D?React.createElement("label",null,"Blocker reason",React.createElement("input",{id:"new-blocker",name:"blocker_reason",value:r.blocker_reason,readOnly:u,onChange:(m)=>b("blocker_reason",m.target.value),autoComplete:"off"})):null,D?React.createElement("label",null,"Due date",React.createElement("input",{id:"new-due",name:"due_at",value:r.due_at,readOnly:u,placeholder:"YYYY-MM-DD",onChange:(m)=>b("due_at",m.target.value),autoComplete:"off"})):null,h?React.createElement("p",{role:"alert"},h):null,React.createElement("button",{className:"btn",type:"submit",disabled:u||void 0},u?"Adding...":"Add card"))))}var Ro=["planned","in_progress","blocked","done"],Io=["#1F3A68","#BB2532","#0F7C86","#2E7D4F","#B7791F","#6B46C1","#5A6472"];function yn({items:e,open:t,flip:n,onOpen:o,depth:s}){let r=(l)=>React.createElement("span",{className:`pill s-${l}`},String(l||"").replaceAll("_"," "));return React.createElement("ul",{className:s?"outline-sub":void 0},e.map((l)=>{let u=l.children||[],f=t.has(l.id);return React.createElement("li",{key:l.id},React.createElement("div",{className:"outline-row"},l.type==="task"&&!u.length?React.createElement("i",{className:`dot s-${l.status}`,"aria-hidden":"true"}):React.createElement("button",{type:"button",className:"outline-flip","aria-expanded":f,disabled:!u.length,"aria-label":`${f?"Hide":"Show"} ${u.length} cards under ${l.title}`,onClick:()=>n(l.id)},u.length?f?"▾":"▸":"·"),l.type==="initiative"&&l.color?React.createElement("i",{className:"swatch-dot",style:{background:l.color},"aria-hidden":"true"}):null,React.createElement("button",{type:"button",className:"outline-open",onClick:()=>o(l.id)},l.title),l.type==="initiative"||u.length?React.createElement("span",{className:"mono outline-count"},l.done,"/",l.total):null,r(l.status)),u.length&&f?React.createElement(yn,{items:u,open:t,flip:n,onOpen:o,depth:s+1}):null)}))}function jo({kind:e,items:t,onOpen:n}){let[o,s]=x(()=>new Set);if(!t)return null;let r=e==="venture"?"Projects":e==="task"?"Sub-tasks":"Inside this project";function l(u){s((f)=>{let h=new Set(f);if(h.has(u))h.delete(u);else h.add(u);return h})}return React.createElement("section",{className:"outline","aria-label":r},React.createElement("h3",{className:"mono"},r," ",React.createElement("span",null,t.length)),!t.length?React.createElement("p",{className:"outline-empty"},"None yet. Use the + on the card to add one."):React.createElement(yn,{items:t,open:o,flip:l,onOpen:n,depth:0}))}function wn({record:e,comments:t,outline:n,onOpenChild:o,onDelete:s,belowCount:r={projects:0,tasks:0},options:l,excluded:u=[],childTypes:f=[],message:h,canEdit:c=!0,conflict:y,bindClose:g,onClose:_,onUseLatest:b,onSave:S}){let D=B(null),m=B(!1),L=B(null),j=B(null),T=B(null),[O,q]=x({title:e.title,status:e.status,next_step:e.next_step,blocker_reason:e.blocker_reason,due_at:e.due_at,type:e.kind,parent:e.parent||"",notes:e.notes||"",color:e.color||""}),[R,J]=x(!1),[ee,ie]=x(!1),[ue,re]=x(!1),[C,H]=x(!1),[Z,te]=x(""),oe=O.type==="task",fe=O.type!==e.kind,ae=new Set(u),be=l?Fe(O.type,l).filter((v)=>!ae.has(v.id)):[],M={venture:f.includes("task")?"move its tasks first":"",initiative:"",task:f.includes("initiative")?"move its projects first":""};z(()=>{D.current?.focus()},[]),z(()=>{if(y)L.current?.focus()},[y]),z(()=>{if(ee)j.current?.focus()},[ee]);let K=["title","status","next_step","blocker_reason","due_at","notes","color"].some((v)=>(O[v]||"")!==(e[v]||""));function G(){if(m.current)return;if(ee){ie(!1),T.current?.focus();return}if(!(y&&K))return _();T.current=document.activeElement,ie(!0)}z(()=>{g?.(G)});function Y(v,ne){q((he)=>{let Oe={...he,[v]:ne};if(v==="type"){let p=l?Fe(ne,l).filter((w)=>!ae.has(w.id)):[];Oe.parent=ne===e.kind?e.parent||"":p.some((w)=>w.id===he.parent)?he.parent:""}return Oe})}function de(v){if(m.current)return;v()}async function ye(v){if(m.current||!c)return;m.current=!0,J(!0);try{await S(v)}finally{m.current=!1,J(!1)}}function Ce(v){if(v.preventDefault(),ee||y)return;let ne=new FormData(v.currentTarget),he={title:String(ne.get("title")??""),status:String(ne.get("status")??""),next_step:String(ne.get("next_step")??""),blocker_reason:String(ne.get("blocker_reason")??""),due_at:String(ne.get("due_at")??""),notes:String(ne.get("notes")??""),type:O.type,parent:O.parent,color:O.color};ye(he)}let le=c?void 0:!0,we=c?void 0:"editing-paused",ke=c?void 0:"Reconnect to edit";return React.createElement(React.Fragment,null,React.createElement("div",{className:"scrim on",onClick:G}),React.createElement("form",{className:"drawer on editor-form",role:"dialog","aria-label":`Edit ${e.title}`,onSubmit:Ce},React.createElement("header",null,React.createElement("h2",{title:e.title},"Edit ",e.title),React.createElement("button",{type:"button",className:"x","aria-label":"Close editor",onClick:G},"×")),React.createElement("div",{className:"body"},y?React.createElement("section",{className:"conflict",role:"alert"},React.createElement("h3",{ref:L,tabIndex:-1},"Your edit was not saved"),React.createElement("p",null,"This card changed while you were editing."),y.latest?y.rows.map((v)=>React.createElement("p",{key:v.key},"Latest: ",v.latest," Yours: ",v.yours)):React.createElement("p",null,"Couldn't load the latest version"),y.latest?React.createElement("button",{type:"button",className:"btn","aria-describedby":we,"aria-disabled":le,title:ke,onClick:()=>ye(O)},"Keep mine and save again"):null,React.createElement("button",{type:"button",className:"btn ghost",onClick:()=>de(b)},"Use latest")):null,ee?React.createElement("div",{role:"alertdialog","aria-label":"Discard your changes?"},React.createElement("p",null,"Discard your changes?"),React.createElement("button",{type:"button",className:"btn",onClick:()=>de(_)},"Discard"),React.createElement("button",{type:"button",className:"btn ghost",ref:j,onClick:G},"Keep editing")):null,React.createElement("label",null,"Kind",React.createElement("select",{id:"edit-kind",name:"type",value:O.type,disabled:R,onChange:(v)=>Y("type",v.target.value)},["venture","initiative","task"].map((v)=>React.createElement("option",{key:v,value:v,disabled:v!==e.kind&&Boolean(M[v])},je[v],v!==e.kind&&M[v]?` (${M[v]})`:"")))),fe&&O.type!=="venture"?React.createElement("label",null,"Goes under",be.length?React.createElement(kt,{id:"edit-parent",value:O.parent,disabled:R,choices:O.parent?be:[{id:"",label:"Pick one",group:"Choose"},...be],onChange:(v)=>Y("parent",v)}):React.createElement("span",{className:"field-note"},"There is nowhere for a ",je[O.type].toLowerCase()," to go yet.")):null,React.createElement("label",null,"Title",React.createElement("input",{id:"edit-title",name:"title",ref:D,value:O.title,readOnly:R,onChange:(v)=>Y("title",v.target.value),required:!0,autoComplete:"off"})),React.createElement("label",null,"Status",React.createElement("select",{name:"status",value:O.status,disabled:R,onChange:(v)=>Y("status",v.target.value)},Ro.map((v)=>React.createElement("option",{key:v,value:v},v.replaceAll("_"," "))))),React.createElement("label",null,"Next step",React.createElement("input",{name:"next_step",value:O.next_step,readOnly:R,onChange:(v)=>Y("next_step",v.target.value),autoComplete:"off",onKeyDown:(v)=>{if(v.key==="Enter"){if(v.preventDefault(),c&&!R&&!y)v.currentTarget.form?.requestSubmit()}}})),oe?React.createElement("label",null,"Blocker reason",React.createElement("input",{name:"blocker_reason",value:O.blocker_reason,readOnly:R,onChange:(v)=>Y("blocker_reason",v.target.value),autoComplete:"off"})):null,oe?React.createElement("label",null,"Due date",React.createElement("input",{name:"due_at",value:O.due_at,readOnly:R,placeholder:"YYYY-MM-DD",onChange:(v)=>Y("due_at",v.target.value),autoComplete:"off"})):null,React.createElement("label",null,"Notes",React.createElement("textarea",{id:"edit-notes",name:"notes",rows:4,value:O.notes,readOnly:R,onChange:(v)=>Y("notes",v.target.value)})),O.type==="initiative"?React.createElement("fieldset",{className:"colors"},React.createElement("legend",null,"Card color"),React.createElement("div",{className:"swatches"},React.createElement("button",{type:"button",className:`swatch none${!O.color?" on":""}`,"aria-pressed":!O.color,onClick:()=>Y("color","")},"Default"),Io.map((v)=>React.createElement("button",{key:v,type:"button",className:`swatch${O.color.toLowerCase()===v.toLowerCase()?" on":""}`,"aria-pressed":O.color.toLowerCase()===v.toLowerCase(),"aria-label":`Color ${v}`,style:{background:v},onClick:()=>Y("color",v)})),React.createElement("label",{className:"swatch custom",title:"Pick any color"},React.createElement("span",{className:"sr"},"Custom color"),React.createElement("input",{type:"color",value:O.color||"#1f3a68",disabled:R,onChange:(v)=>Y("color",v.target.value)})))):null,h?React.createElement("p",{role:"alert"},h):null,React.createElement("button",{className:"btn",type:"submit",disabled:R||void 0,"aria-describedby":we,"aria-disabled":le,title:ke},R?"Saving...":"Save"),t||null,s?React.createElement("div",{className:"danger-zone"},!ue?React.createElement("button",{type:"button",className:"btn ghost danger",disabled:R||C||void 0,onClick:()=>{te(""),re(!0)}},"Delete card"):React.createElement("div",{role:"alertdialog","aria-label":`Delete ${e.title}?`,className:"confirm-delete"},React.createElement("p",null,"Delete ",React.createElement("b",null,e.title),r.projects||r.tasks?React.createElement(React.Fragment,null," and everything under it: ",[r.projects?`${r.projects} ${r.projects===1?"project":"projects"}`:"",r.tasks?`${r.tasks} ${r.tasks===1?"task":"tasks"}`:""].filter(Boolean).join(" and ")):null,"? This can't be undone."),React.createElement("button",{type:"button",className:"btn danger-solid",disabled:C||void 0,onClick:async()=>{H(!0),te("");try{await s(e)}catch(v){te(v?.message||"The card was not deleted. Try again."),H(!1)}}},C?"Deleting...":"Delete"),React.createElement("button",{type:"button",className:"btn ghost",disabled:C||void 0,onClick:()=>re(!1)},"Keep it")),Z?React.createElement("p",{role:"alert"},Z):null):null,React.createElement(jo,{kind:e.kind,items:n,onOpen:(v)=>de(()=>o?.(v))}))))}var Fo=new Set(["venture","initiative","task"]);function vt(){return new Intl.DateTimeFormat("en-CA",{timeZone:"America/Phoenix"}).format(new Date)}function et(e){let t=String(e||"").slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(t))return null;return Date.UTC(+t.slice(0,4),+t.slice(5,7)-1,+t.slice(8,10))/86400000}function Bo(e){let t=new Date(e);if(Number.isNaN(t.getTime()))return null;return et(new Intl.DateTimeFormat("en-CA",{timeZone:"America/Phoenix"}).format(t))}var me=(e,...t)=>({color:e,reasons:[...new Set(t)]});function Ho(e,t){let n=et(e.due_at),o=e.updated_at?Bo(e.updated_at):null;if(e.status==="done")return me("green","done");if(e.status==="blocked")return me("red","blocked");if(n!=null&&n<t)return me("red","overdue");if(n!=null&&n-t<=3)return me("yellow","due_soon");if(o!=null&&t-o>14)return me("yellow","stale");if(n==null&&o==null)return me("unknown","no_signal");return me("green","on_track")}function Ko(e,t,n,o){if(e.type==="task"){let c=Ho(e,n);if((e.depends_on||[]).some((y)=>o[y]&&o[y].status!=="done"))c.reasons.push("waiting_on");return c}let s=et(e.milestone_due_at),r=s==null?null:s-n;if(r!=null&&r<0&&e.status!=="done")return me("red","milestone_overdue");let l=t.filter((c)=>c.status!=="done"),u=l.map((c)=>c.health).filter((c)=>c.color!=="unknown"),f={green:0,yellow:1,red:2},h;if(u.length){let c=u.map((y)=>y.color).sort((y,g)=>f[g]-f[y])[0];h=me(c,...u.filter((y)=>y.color===c).flatMap((y)=>y.reasons))}else if(l.length)h=me("unknown","no_signal");else if(t.length)h=me("green","done");else if(s!=null)h=me("green",e.status==="done"?"done":"on_track");else h=me("unknown","no_signal");if(r!=null&&r>=0&&r<=7){let c=["yellow","red"].includes(h.color)?h.reasons:[];h=me(h.color==="red"?"red":"yellow","milestone_soon",...c)}return h}var zo={initiative:new Set(["venture","initiative"]),task:new Set(["initiative","task"])};function Yo(e,t){return Boolean(zo[e]?.has(t))}function Uo(e){return(e||[]).filter((t)=>t&&Fo.has(t.type)&&t.sensitivity!=="restricted"&&t.id)}function kn(e){let t=Uo(e),n=et(vt()),o=Object.fromEntries(t.map((b)=>[b.id,b])),s={};for(let b of t)if(b.parent&&b.parent!==b.id&&o[b.parent]&&Yo(b.type,o[b.parent].type))(s[b.parent]||=[]).push(b);let r=(b,S)=>String(b.title||"").localeCompare(String(S.title||"")),l={},u=new Set;function f(b){if(l[b.id])return l[b.id];if(u.has(b.id))return{...b,health:me("unknown","no_signal"),children:[]};u.add(b.id);let S=(s[b.id]||[]).map(f).sort((L,j)=>(L.type===j.type?0:L.type==="initiative"?-1:1)||r(L,j)),D={...b,health:Ko(b,S,n,o),children:S},m=[b.updated_at,...S.map((L)=>L.last_activity_at)].filter(Boolean).sort();return D.last_activity_at=m.at(-1)||null,l[b.id]=D,D}t.forEach(f);let h=(b)=>b.children.filter((S)=>S.type==="initiative").flatMap((S)=>[S,...h(S)]),c=(b)=>b.children.flatMap((S)=>S.type==="task"?[S,...c(S)]:c(S)),y=t.filter((b)=>b.type==="venture").map((b)=>l[b.id]).sort(r).map((b)=>{let S=h(b),D=c(b);return{...b,counts:{initiatives:S.length,tasks:D.length,done:D.filter((m)=>m.status==="done").length,blocked:D.filter((m)=>m.status==="blocked").length}}});function g(b){let S=y.find((j)=>j.id===b);if(!S)return null;let D=h(S).map((j)=>{let T=c(j);return{...j,progress:{done:T.filter((O)=>O.status==="done").length,total:T.length}}}),m=Object.fromEntries(D.map((j)=>[j.id,j.children.filter((T)=>T.type==="task")])),L=[];for(let j of c(S))for(let T of j.depends_on||[])if(o[T])L.push({from:T,to:j.id,blocking:o[T].status!=="done"});return{venture:S,initiatives:D,tasks:m,graph:{edges:L}}}function _(b){let S=String(b||"").trim().toLowerCase();if(!S)return[];return t.filter((D)=>[D.title,D.next_step,D.body,D.owner].some((m)=>String(m||"").toLowerCase().includes(S))).slice(0,25).map((D)=>({id:D.id,type:D.type,title:D.title}))}return{ventures:y,detail:g,search:_,byId:o,rich:l}}var Vo=["Owner","Admin","Member"],Wo=/^[^\s@]+@[^\s@]+\.[^\s@]+$/,xn={name:"",email:"",role:"Member"};function qo(e){if(!e.name.trim())return"Give the person a name.";if(e.email.trim()&&!Wo.test(e.email.trim()))return"That email does not look right.";return""}function vn({start:e,label:t,busy:n,onSubmit:o,onCancel:s}){let[r,l]=x(e),[u,f]=x(""),h=B(null);z(()=>{h.current?.focus()},[]);let c=(g,_)=>l((b)=>({...b,[g]:_}));async function y(g){g.preventDefault();let _=qo(r);if(_){f(_);return}f("");try{if(await o({name:r.name.trim(),email:r.email.trim(),role:r.role.trim()||"Member"}),!e.name)l(xn)}catch(b){f(b?.message||"That did not save. Try again.")}}return React.createElement("form",{className:"person-form",onSubmit:y},React.createElement("label",null,"Name",React.createElement("input",{ref:h,value:r.name,readOnly:n,onChange:(g)=>c("name",g.target.value),autoComplete:"off",required:!0})),React.createElement("label",null,"Email",React.createElement("input",{type:"email",value:r.email,readOnly:n,onChange:(g)=>c("email",g.target.value),autoComplete:"off"})),React.createElement("label",null,"Role",React.createElement("input",{list:"chassis-roles",value:r.role,readOnly:n,onChange:(g)=>c("role",g.target.value),autoComplete:"off"})),u?React.createElement("p",{role:"alert"},u):null,React.createElement("div",{className:"person-actions"},React.createElement("button",{className:"btn",type:"submit",disabled:n||void 0},n?"Saving...":t),s?React.createElement("button",{className:"btn ghost",type:"button",onClick:s},"Cancel"):null))}function Nn({users:e,me:t,canEdit:n,onClose:o,onAdd:s,onUpdate:r,onRemove:l,onPickMe:u}){let[f,h]=x(null),[c,y]=x(null),[g,_]=x(!1),[b,S]=x("");async function D(m){_(!0),S("");try{await m()}finally{_(!1)}}return React.createElement(React.Fragment,null,React.createElement("div",{className:"scrim on people-scrim",onClick:()=>{if(!g)o()}}),React.createElement("section",{className:"drawer on editor-form people-drawer",role:"dialog","aria-label":"People"},React.createElement("header",null,React.createElement("h2",null,"People"),React.createElement("button",{type:"button",className:"x","aria-label":"Close people",onClick:()=>{if(!g)o()}},"×")),React.createElement("div",{className:"body"},React.createElement("p",{className:"field-note"},"The people who use Chassis. Comments are signed by one of them, and typing @ in a comment lists them."),React.createElement("datalist",{id:"chassis-roles"},Vo.map((m)=>React.createElement("option",{key:m,value:m}))),e.length?React.createElement("ul",{className:"people-list"},e.map((m)=>React.createElement("li",{key:m.id},f===m.id?React.createElement(vn,{start:{name:m.name||"",email:m.email||"",role:m.role||""},label:"Save",busy:g,onCancel:()=>h(null),onSubmit:(L)=>D(async()=>{await r(m,L),h(null)})}):React.createElement("div",{className:"person-row"},React.createElement("span",{className:"avatar","aria-hidden":"true"},(m.name||"?").trim().charAt(0).toUpperCase()),React.createElement("span",{className:"person-who"},React.createElement("b",null,m.name),t===m.id?React.createElement("span",{className:"pill s-done"},"you"):null,React.createElement("small",null,[m.role,m.email].filter(Boolean).join(" · ")||"No email yet")),n?React.createElement("span",{className:"person-tools"},t!==m.id?React.createElement("button",{type:"button",className:"btn ghost small",onClick:()=>u(m.id)},"This is me"):null,React.createElement("button",{type:"button",className:"btn ghost small",onClick:()=>{y(null),h(m.id)}},"Edit"),React.createElement("button",{type:"button",className:"btn ghost small danger",onClick:()=>{h(null),y(m.id)}},"Remove")):null),c===m.id?React.createElement("div",{role:"alertdialog","aria-label":`Remove ${m.name}?`,className:"confirm-delete"},React.createElement("p",null,"Remove ",React.createElement("b",null,m.name),"? Their comments stay, signed as a removed person."),React.createElement("button",{type:"button",className:"btn danger-solid",disabled:g||void 0,onClick:()=>D(async()=>{try{await l(m),y(null)}catch(L){S(L?.message||"That did not save. Try again.")}})},"Remove"),React.createElement("button",{type:"button",className:"btn ghost",onClick:()=>y(null)},"Keep")):null))):React.createElement("p",{className:"outline-empty"},"No one yet. Add yourself first, then the people you work with."),b?React.createElement("p",{role:"alert"},b):null,n?React.createElement("section",{className:"people-add","aria-label":"Add a person"},React.createElement("h3",{className:"mono"},"Add a person"),React.createElement(vn,{start:xn,label:"Add person",busy:g,onSubmit:(m)=>D(()=>s(m))})):null)))}function Go(e,t){let n=e.slice(0,t),o=/(^|\s)@([^@\n]{0,40})$/.exec(n);if(!o)return null;return{start:t-o[2].length-1,query:o[2]}}function Zo(e,t){let n=t.toLowerCase(),o=e.filter((r)=>(r.name||"").toLowerCase().startsWith(n)),s=e.filter((r)=>!o.includes(r)&&(r.name||"").toLowerCase().includes(n));return[...o,...s].slice(0,6)}function Xo(e,t,n){let o=Object.fromEntries(n.map((s)=>[s.id,s]));return[...new Set(t)].filter((s)=>o[s]&&e.includes(`@${o[s].name}`))}function Jo({text:e,mentions:t,byId:n}){let o=(t||[]).map((l)=>n[l]?.name).filter(Boolean).sort((l,u)=>u.length-l.length);if(!o.length)return React.createElement("p",{className:"comment-text"},e);let s=(l)=>l.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),r=String(e).split(new RegExp(`(@(?:${o.map(s).join("|")}))`,"g"));return React.createElement("p",{className:"comment-text"},r.map((l,u)=>l.startsWith("@")&&o.includes(l.slice(1))?React.createElement("span",{key:u,className:"mention"},l):l))}function Cn({comments:e,users:t,me:n,canEdit:o,onPickMe:s,onPost:r,onDelete:l,onOpenPeople:u}){let[f,h]=x(""),[c,y]=x([]),[g,_]=x(null),[b,S]=x(!1),[D,m]=x(""),[L,j]=x(null),T=B(null),O=Object.fromEntries(t.map((C)=>[C.id,C])),q=O[n]?n:"",R=g?Zo(t,g.query):[],J=Boolean(g&&R.length);function ee(C,H){let Z=Go(C,H);_(Z?{...Z,index:0}:null)}function ie(C){let H=T.current,Z=H?H.selectionStart:f.length,te=g?g.start:Z,oe=`@${C.name} `,fe=f.slice(0,te)+oe+f.slice(Z);h(fe),y((ae)=>[...ae,C.id]),_(null),requestAnimationFrame(()=>{if(H)H.focus(),H.setSelectionRange(te+oe.length,te+oe.length)})}async function ue(){if(b||!o)return;if(!q){m("Pick who is commenting first.");return}if(!f.trim()){m("Write something first.");return}S(!0),m("");try{await r({author:q,text:f.trim(),mentions:Xo(f,c,t)}),h(""),y([]),_(null)}catch(C){m(C?.message||"The comment was not saved. Try again.")}finally{S(!1)}}function re(C){if(J){if(C.key==="ArrowDown"){C.preventDefault(),_((H)=>({...H,index:(H.index+1)%R.length}));return}if(C.key==="ArrowUp"){C.preventDefault(),_((H)=>({...H,index:(H.index-1+R.length)%R.length}));return}if(C.key==="Enter"||C.key==="Tab"){C.preventDefault(),ie(R[g.index]||R[0]);return}if(C.key==="Escape"){C.preventDefault(),C.stopPropagation(),_(null);return}}if(C.key==="Enter"&&(C.metaKey||C.ctrlKey))C.preventDefault(),ue()}return React.createElement("section",{className:"comments","aria-label":"Comments"},React.createElement("h3",{className:"mono"},"Comments ",React.createElement("span",null,e.length)),e.length?React.createElement("ul",{className:"comment-list"},e.map((C)=>{let H=O[C.author];return React.createElement("li",{key:C.id,className:"comment"},React.createElement("div",{className:"comment-head"},React.createElement("span",{className:"avatar","aria-hidden":"true"},(H?.name||"?").charAt(0).toUpperCase()),React.createElement("b",null,H?H.name:"Removed person"),React.createElement("small",null,Ze(C.created_at)),o?L===C.id?React.createElement("span",{className:"comment-confirm"},React.createElement("button",{type:"button",className:"link danger",onClick:async()=>{j(null);try{await l(C)}catch(Z){m(Z?.message||"The comment was not deleted.")}}},"Delete it"),React.createElement("button",{type:"button",className:"link",onClick:()=>j(null)},"Keep")):React.createElement("button",{type:"button",className:"link","aria-label":"Delete comment",onClick:()=>j(C.id)},"Delete"):null),React.createElement(Jo,{text:C.text,mentions:C.mentions,byId:O}))})):null,!t.length?React.createElement("div",{className:"comment-empty"},React.createElement("p",{className:"field-note"},"Add people first. Comments are signed by a person, and @ lists them."),o?React.createElement("button",{type:"button",className:"btn ghost small",onClick:u},"Add people"):null):o?React.createElement("div",{className:"composer"},React.createElement("label",{className:"comment-as"},"Commenting as",React.createElement("select",{value:q,onChange:(C)=>s(C.target.value)},!q?React.createElement("option",{value:""},"Pick who you are"):null,t.map((C)=>React.createElement("option",{key:C.id,value:C.id},C.name)))),React.createElement("div",{className:"composer-box"},React.createElement("textarea",{ref:T,rows:3,value:f,placeholder:"Add a comment. Type @ to tag someone.","aria-label":"New comment","data-mention-open":J?"true":void 0,readOnly:b,role:"combobox","aria-autocomplete":"list","aria-expanded":J,"aria-controls":"mention-list","aria-activedescendant":J?`mention-${R[g.index]?.id}`:void 0,onChange:(C)=>{h(C.target.value),ee(C.target.value,C.target.selectionStart)},onClick:(C)=>ee(C.currentTarget.value,C.currentTarget.selectionStart),onKeyDown:re,onBlur:()=>setTimeout(()=>_(null),150)}),J?React.createElement("ul",{className:"mention-list",id:"mention-list",role:"listbox","aria-label":"People to tag"},R.map((C,H)=>React.createElement("li",{key:C.id,id:`mention-${C.id}`,role:"option","aria-selected":H===g.index,className:H===g.index?"on":void 0,onMouseDown:(Z)=>{Z.preventDefault(),ie(C)}},React.createElement("span",{className:"avatar","aria-hidden":"true"},(C.name||"?").charAt(0).toUpperCase()),React.createElement("span",null,React.createElement("b",null,C.name),C.role?React.createElement("small",null,C.role):null)))):null),D?React.createElement("p",{role:"alert"},D):null,React.createElement("button",{type:"button",className:"btn small",disabled:b||void 0,onClick:ue},b?"Posting...":"Post comment")):null)}var Nt="board",Sn=12;var Qo={venture:"Venture",initiative:"Project",task:"Task"},Be=(e,t)=>{let n=String(e||"").replace(/\s+/g," ").trim();return n.length>t?`${n.slice(0,t-1)}…`:n};function tt(e,t,n){let o=[`${"  ".repeat(t)}- ${Qo[e.type]||e.type}: ${Be(e.title,120)} (${String(e.status||"planned").replace("_"," ")})`];if(e.owner)o.push(`owner ${Be(e.owner,40)}`);if(e.due_at)o.push(`due ${e.due_at}`);if(e.next_step)o.push(`next step: ${Be(e.next_step,200)}`);if(e.status==="blocked"&&e.blocker_reason)o.push(`blocked because: ${Be(e.blocker_reason,200)}`);let s=o.join("; ");if(n){let r="  ".repeat(t+1);if(e.body)s+=`
+${r}notes: ${Be(e.body,700)}`;for(let l of n(e))s+=`
+${r}comment by ${l}`}return s}function xt(e,t,n,o){for(let s of e.children||[])o.push(tt(s,t,n)),xt(s,t+1,n,o)}function ea(e,t){let n=Object.fromEntries((t||[]).map((s)=>[s.id,s.name])),o={};for(let s of e||[])(o[s.card_id]||=[]).push(s);return(s)=>(o[s.id]||[]).sort((r,l)=>String(r.created_at||"").localeCompare(String(l.created_at||""))).slice(-5).map((r)=>`${n[r.author]||"someone"} (${String(r.created_at||"").slice(0,10)}): ${Be(r.text,300)}`)}function En(e,t,n,o,s=40000){if(t!=="board"){let f=e.ventures.find((y)=>y.id===t);if(!f)return"This venture is not on the board any more.";let h=ea(n,o),c=[tt(f,0,h)];return xt(f,1,h,c),_n(c.join(`
+`),s)}if(!e.ventures.length)return"The board has no ventures yet.";let r=[],l=[];for(let f of e.ventures){let h=f.counts||{},c=`${tt(f,0)}; ${h.initiatives||0} projects, ${h.tasks||0} tasks (${h.done||0} done, ${h.blocked||0} blocked)`;r.push(c),xt(f,1,null,r),l.push(c);for(let y of f.children||[])if(y.type==="initiative")l.push(tt(y,1))}let u=r.join(`
+`);return _n(u.length<=s?u:l.join(`
+`),s)}function _n(e,t){return e.length>t?`${e.slice(0,t)}
+(The rest of the board was cut for length.)`:e}function $n(e,t){return(e||[]).filter((n)=>n.scope===t).sort((n,o)=>String(n.created_at||"").localeCompare(String(o.created_at||"")))}function Ct(e,t){let n=t?.through||"";return n?e.filter((o)=>String(o.created_at||"")>n):e}var ta=(e,t)=>e.role==="homer"?"Homer":t[e.author]||"User";function Dn({scope:e,ventureTitle:t,context:n,summary:o,history:s,question:r,names:l={},askerName:u,today:f}){let h=e==="board"?"the main board, which shows every venture":`the venture "${t}"`,c=s.map((y)=>`${ta(y,l)}: ${y.text}`).join(`
+
+`);return[`You are Homer, the chief of staff inside the Chassis canvas, a board of ventures, their projects and their tasks. ${u||"The user"} is looking at ${h}. Today is ${f}.`,"Answer only from the board below, the chat summary and the recent chat. If the answer is not there, say so plainly and say what card or note would hold it. You cannot change cards yet: if asked to, say what you would change and that they can do it from the card's edit panel.",'Write like a sharp colleague texting back: lead with the answer, short, plain sentences, no headings. Use a short list with "- " only for several items. Name cards by their titles. Plain text only, no markdown bold or tables.',"<board>",n,"</board>",o?.text?`<chat_summary>
+${o.text}
+</chat_summary>`:"",c?`<recent_chat>
+${c}
+</recent_chat>`:"",`<question>
+${r}
+</question>`].filter(Boolean).join(`
+
+`)}function Tn({scope:e,ventureTitle:t,previous:n,messages:o}){let s=e==="board"?"the main board (all ventures)":`the venture "${t}"`,r=o.map((l)=>`${l.role==="homer"?"Homer":"User"}: ${l.text}`).join(`
+
+`);return[`Condense this chat about ${s} into a running summary that a chief of staff would keep. Merge it with the previous summary, drop anything settled or superseded, and keep it under 150 words.`,'Use two short sections, each line starting with "- ": "Decisions:" and "Open questions:". Write "- none" under a section with nothing in it. Plain text only.',n?`<previous_summary>
+${n}
+</previous_summary>`:"",`<chat>
+${r}
+</chat>`,'Reply with JSON only: {"summary": "<the summary text>"}'].filter(Boolean).join(`
+
+`)}function On(e,t){let n=Ct(e,t);return n.length>=20?n.slice(0,n.length-8):[]}var Mn="chassis-homer-open",An=()=>`homer-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,7).replace(/[^a-z0-9]/g,"x")}`;function na(){try{return localStorage.getItem(Mn)==="1"}catch{return!1}}function oa(e){try{localStorage.setItem(Mn,e?"1":"0")}catch{}}function aa(e){if(e?.code==="not_granted")return"Homer needs your OK to ask Claude. Allow it when Claude asks, then send again.";if(e?.code==="rate_limited")return"Homer is getting too many questions right now. Try again in a minute.";return"Homer could not answer just now. Your question is saved; send it again to retry."}function Pn({db:e,store:t,scope:n,ventureTitle:o,comments:s,users:r,me:l,canEdit:u}){let[f,h]=x(na),[c,y]=x([]),[g,_]=x({}),[b,S]=x(void 0),[D,m]=x(""),[L,j]=x(!1),[T,O]=x(""),[q,R]=x(""),J=B(null),ee=B(null),ie=B(null),ue=B(new Set);z(()=>{let M=!1;return(async()=>{let K=await(window.claude?.use?.("sample")??null);if(!M)S(()=>K)})(),()=>{M=!0}},[]),z(()=>{if(!e)return;let M=[e.collection("homer_messages").onSnapshot((K)=>y(K.docs.filter((G)=>G.exists).map((G)=>({...G.data(),id:G.data().id||G.id}))),()=>{}),e.collection("homer_summaries").onSnapshot((K)=>_(Object.fromEntries(K.docs.filter((G)=>G.exists).map((G)=>[G.id,G.data()]))),()=>{})];return()=>M.forEach((K)=>K())},[e]);let re=Pe(()=>$n(c,n),[c,n]),C=g[n]||null,H=n===Nt?"All ventures":o||"This venture",Z=Pe(()=>Object.fromEntries((r||[]).map((M)=>[M.id,M.name])),[r]);z(()=>{let M=J.current;if(M)M.scrollTop=M.scrollHeight},[re.length,T,f,n]),z(()=>{R("")},[n]),z(()=>()=>ie.current?.abort(),[]);function te(){h((M)=>(oa(!M),!M))}async function oe(M,K,G){let Y=On(M,g[K]);if(!Y.length||ue.current.has(K)||!b?.json)return;ue.current.add(K);try{let de=g[K],ye=await b.json(Tn({scope:K,ventureTitle:G,previous:de?.text,messages:Y}),{cache:!1}),Ce=String(ye?.summary||"").trim();if(!Ce)return;let le=new Date().toISOString();await e.doc(`homer_summaries/${K}`).set({id:K,scope:K,text:Ce,through:Y.at(-1).created_at,version:(de?.version||0)+1,created_at:de?.created_at||le,updated_at:le})}catch{}finally{ue.current.delete(K)}}async function fe(){let M=D.trim();if(!M||L||!e||!u||!b)return;let K=n,G=o;j(!0),R("");let Y=new Date().toISOString(),de={id:An(),scope:K,role:"user",text:M,author:l||"",version:1,created_at:Y,updated_at:Y};try{await e.doc(`homer_messages/${de.id}`).set(de)}catch{R("Your question was not saved. Check the store connection and try again."),j(!1);return}m("");let ye=Ct(re,C).slice(-Sn),Ce=Dn({scope:K,ventureTitle:G,context:En(t,K,s,r),summary:C,history:ye,question:M,names:Z,askerName:Z[l],today:vt()}),le=new AbortController;ie.current=le;let we="";try{let ne=await b(Ce,{cache:!1,signal:le.signal,onText:({text:he})=>O(he)});we=String(ne?.text||"").trim()}catch(ne){if(!le.signal.aborted)R(aa(ne));O(""),j(!1);return}O("");let ke=new Date().toISOString(),v={id:An(),scope:K,role:"homer",text:we||"I have no answer for that.",author:"",version:1,created_at:ke,updated_at:ke};try{await e.doc(`homer_messages/${v.id}`).set(v)}catch{R("Homer answered, but the answer was not saved.")}j(!1),requestAnimationFrame(()=>ee.current?.focus()),oe([...re,de,v],K,G)}function ae(M){if(M.key==="Enter"&&!M.shiftKey&&!M.nativeEvent.isComposing)M.preventDefault(),fe();if(M.key==="Escape")M.stopPropagation(),te()}if(b===null)return null;let be=Boolean(e&&b&&u);return React.createElement(React.Fragment,null,React.createElement("button",{type:"button",className:`homer-fab${f?" on":""}`,onClick:te,"aria-expanded":f,"aria-controls":"homer-panel"},React.createElement("span",{"aria-hidden":"true"},"✦")," Homer"),f?React.createElement("section",{id:"homer-panel",className:"homer-panel",role:"dialog","aria-label":`Homer chat: ${H}`},React.createElement("header",{className:"homer-head"},React.createElement("div",null,React.createElement("b",null,"Homer"),React.createElement("small",{className:"mono"},H)),React.createElement("button",{type:"button",className:"link",onClick:te,"aria-label":"Close Homer"},"Close")),C?.text?React.createElement("details",{className:"homer-summary"},React.createElement("summary",null,"Summary so far"),React.createElement("p",null,C.text)):null,React.createElement("div",{className:"homer-list",ref:J,"aria-live":"polite"},!re.length&&!T?React.createElement("p",{className:"homer-empty"},n===Nt?`Ask about any venture on the board, like "What's blocked across everything?"`:`Ask about ${H}, like "What's stuck here?" or "What should I do next?"`):null,re.map((M)=>React.createElement("div",{key:M.id,className:`homer-msg ${M.role==="homer"?"from-homer":"from-me"}`},React.createElement("small",null,M.role==="homer"?"Homer":Z[M.author]||"You"),React.createElement("p",null,M.text))),L?React.createElement("div",{className:"homer-msg from-homer"},React.createElement("small",null,"Homer"),React.createElement("p",null,T||"Thinking…")):null),q?React.createElement("p",{className:"homer-error",role:"alert"},q):null,React.createElement("div",{className:"homer-compose"},React.createElement("textarea",{ref:ee,rows:2,value:D,onChange:(M)=>m(M.target.value),onKeyDown:ae,readOnly:L||!be,"aria-label":`Ask Homer about ${H}`,placeholder:!e||!u?"Homer is paused until the store reconnects.":b===void 0?"Connecting…":"Ask Homer…"}),React.createElement("button",{type:"button",className:"btn small",onClick:fe,disabled:L||!be||!D.trim()||void 0},L?"…":"Send")),React.createElement("p",{className:"homer-foot"},"Reads this board. Can't change cards yet.")):null)}var nt={positions:{},collapsed:[],hidden:[],viewport:{x:0,y:0,zoom:1}},sa="This card changed before your save landed. Your edit was not saved.";function ia(){return matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"}window.chassisTheme=()=>document.documentElement.dataset.theme||ia();function Ln(e,t){if(!t)return e;return e.map((n)=>n.id===t.id?{...n,data:{...n.data,...t.changes,health:t.changes.status==="blocked"?"red":t.changes.status==="done"?"green":n.data.health}}:n)}function ra(e){return JSON.parse(JSON.stringify(e))}var In="chassis-open-trees";function la(){try{return new Set(JSON.parse(localStorage.getItem(In)||"[]"))}catch{return new Set}}function Rn(e){try{localStorage.setItem(In,JSON.stringify([...e]))}catch{}}var jn="chassis-me";function ca(){try{return localStorage.getItem(jn)||""}catch{return""}}function ua(e){try{localStorage.setItem(jn,e)}catch{}}var _t=(e)=>`${e}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,7).replace(/[^a-z0-9]/g,"x")}`;function da(){let[e,t]=x(null),[n,o]=x(nt),[s,r]=x("connecting"),[l,u]=x(!1),[f,h]=x(window.chassisTheme()),[c,y]=x(Xe(location.hash)),[g,_]=x(null),[b,S]=x(""),[D,m]=x(null),[L,j]=x(0),[T,O]=x(""),[q,R]=x([]),[J,ee]=x(null),[ie,ue]=x(null),[re,C]=x(""),[H,Z]=x([]),[te,oe]=x(null),[fe,ae]=x(null),[be,M]=x(la),[K,G]=x([]),[Y,de]=x([]),[ye,Ce]=x([]),[le,we]=x(ca),[ke,v]=x(!1),[ne,he]=x(!1),[Oe,p]=x("show-all"),[w,E]=x(0),N=B(null),A=B(nt),X=B(0),U=B(!1),St=B(()=>{}),Ye=B(null),Ae=B({positions:{},hidden:null}),ot=B(""),xe=B([]),Q=l&&s==="live";z(()=>{document.body.tabIndex=-1;let a=()=>{oe(null),y(Xe(location.hash))},i=matchMedia("(prefers-color-scheme: light)"),d=()=>h(window.chassisTheme());window.addEventListener("hashchange",a),i.addEventListener("change",d);let k=[],P=setTimeout(()=>r((F)=>F==="connecting"?"slow":F),1e4),I=!1;return(async()=>{let[F,se]=await Promise.all([window.claude?.use?.("db")??null,window.claude?.use?.("user")??null]);if(I)return;if(!F){clearTimeout(P),r("none"),t([]);return}N.current=F;let ce=null;try{ce=await se?.can?.("data.write")}catch{ce=null}u(ce!==!1),k.push(F.collection("records").onSnapshot((W)=>{let V=W.docs.filter((_e)=>_e.exists).map((_e)=>({..._e.data(),id:_e.data().id||_e.id}));if(xe.current=V,t(V),!W.metadata.fromCache)clearTimeout(P),r("live")},()=>{clearTimeout(P),r("offline"),t((W)=>W||[])})),k.push(F.collection("users").onSnapshot((W)=>{de(W.docs.filter((V)=>V.exists).map((V)=>({...V.data(),id:V.data().id||V.id})).sort((V,_e)=>String(V.name||"").localeCompare(String(_e.name||""))))},()=>{})),k.push(F.collection("comments").onSnapshot((W)=>{Ce(W.docs.filter((V)=>V.exists).map((V)=>({...V.data(),id:V.data().id||V.id})))},()=>{})),k.push(F.collection("board_items").onSnapshot((W)=>{G(W.docs.filter((V)=>V.exists).map((V)=>({...V.data(),id:V.data().id||V.id})))},()=>{})),k.push(F.doc("layout/main").onSnapshot((W)=>{let V=W.exists?W.data():{};if(Ye.current=V,U.current||X.current)return;if(ot.current&&V.saved_at&&V.saved_at<ot.current)return;let _e={...nt,...V};A.current=_e,o(_e)},()=>{}))})(),()=>{I=!0,clearTimeout(P),k.forEach((F)=>F()),window.removeEventListener("hashchange",a),i.removeEventListener("change",d)}},[]);let ge=Pe(()=>kn(e||[]),[e]),ve=c?ge.detail(c):null;z(()=>{function a(i){if((i.ctrlKey||i.metaKey)&&i.key.toLowerCase()==="k"){i.preventDefault(),he(!0);return}let d=i.target?.closest?.(".homer-panel");if(i.key==="Escape"){if(d||i.target?.closest?.('[data-mention-open="true"]'))return;if(ne){i.preventDefault(),he(!1);return}if(ke){i.preventDefault(),v(!1);return}if(fe){i.preventDefault(),ae(null);return}if(g){i.preventDefault(),St.current();return}if(H.length){i.preventDefault(),Z([]);return}if(Xe(location.hash))location.hash="#/"}if((i.ctrlKey||i.metaKey)&&i.key.toLowerCase()==="z"&&!d&&!g&&!ne&&!ke&&Q)i.preventDefault(),Tt()}return window.addEventListener("keydown",a,!0),()=>window.removeEventListener("keydown",a,!0)});function Fn(){let a=f==="dark"?"light":"dark";document.documentElement.dataset.theme=a,h(a)}function pe(a){O(a)}function at(a,i){if(!Q||!N.current)return;if(A.current=a,o(a),i?.positions)Object.assign(Ae.current.positions,i.positions);if(i?.hidden)Ae.current.hidden=i.hidden;clearTimeout(X.current),X.current=setTimeout(Et,400)}async function Et(){if(X.current=0,U.current||!Ye.current){X.current=setTimeout(Et,250);return}let{positions:a,hidden:i}=Ae.current;if(!Object.keys(a).length&&!i)return;Ae.current={positions:{},hidden:null};let d=Ye.current||{},k=new Date().toISOString(),P={...nt,...d,positions:{...d.positions||{},...a},hidden:i||d.hidden||[],saved_at:k};ot.current=k,U.current=!0;try{await N.current.doc("layout/main").set(ra(P)),Ye.current=P}catch(I){Ae.current={positions:{...a,...Ae.current.positions},hidden:Ae.current.hidden||i},pe("Card positions could not be saved. Try moving the card again.")}finally{U.current=!1}}function Bn(a){if(!a.length)return;let i={...A.current.positions||{}},d={};for(let k of a)i[k.id]=d[k.id]=Ie(k.position);at({...A.current,positions:i},{positions:d})}function Hn(a){let i=[...new Set([...A.current.hidden||[],a])].sort();at({...A.current,hidden:i},{hidden:i})}async function Ue(a,i,d){let k=xe.current.find((F)=>F.id===a);if(!k)throw Object.assign(Error("That card no longer exists."),{code:"missing"});if(Number.isInteger(d)&&(k.version||0)!==d)throw Object.assign(Error(sa),{code:"conflict",latest:k});let P=(k.version||0)+1,I={...i,version:P,updated_at:new Date().toISOString(),updated_by:"canvas"};for(let F of Object.keys(I))if(I[F]===void 0)I[F]=null;return await N.current.doc(`records/${a}`).update(I),{...k,...I}}function st(){let a=ge.ventures,i=a.map((I)=>({id:I.id,label:I.title})),d=[],k=[],P=(I,F,se)=>I.children.forEach((ce)=>{(ce.type==="initiative"?d:k).push({id:ce.id,label:`${[...se,ce.title].join(" › ")} (${F.title})`,venture:F.id}),P(ce,F,[...se,ce.title])});return a.forEach((I)=>P(I,I,[])),{venture:i,initiative:d,task:k}}function $t(){if(!Q)return;let a=st(),i=c&&ve?ve:null,d=i?{type:i.initiatives.length?"task":"initiative",parent:i.initiatives.length?i.initiatives[0].id:i.venture.id}:{type:"venture",parent:""};_(null),ae({options:a,defaults:d})}async function Kn(a){if(!Q||!N.current)throw Error("Editing is paused until the store reconnects.");let i=a.type==="venture"?null:xe.current.find((F)=>F.id===a.parent);if(a.type!=="venture"&&!i)throw Error("That parent card no longer exists.");let d=new Set(xe.current.map((F)=>F.id)),k=`${a.type}-${Qe(a.title)}`;while(d.has(k))k=`${a.type}-${Qe(a.title)}-${Math.random().toString(36).slice(2,6).replace(/[^a-z0-9]/g,"x")}`;let P=new Date().toISOString(),I={id:k,type:a.type,title:a.title.trim(),status:a.status,next_step:a.next_step.trim(),parent:i?i.id:null,venture:i?i.venture||i.id:k,owner:"",sensitivity:"normal",depends_on:[],body:"",version:1,created_at:P,updated_at:P,updated_by:"canvas"};if(a.type==="task")I.due_at=a.due_at||null,I.blocker_reason=a.status==="blocked"?a.blocker_reason.trim():null;if(await N.current.doc(`records/${k}`).set(I),ae(null),pe(`Added "${I.title}".`),a.type==="venture"){if(c)location.hash="#/"}else if(c&&I.venture!==c)location.hash=`#/v/${I.venture}`;else if(!c){let F=[i.id,...qn(i.id)];M((se)=>{let ce=new Set([...se,...F]);return Rn(ce),ce})}ue(k)}function zn(a){M((i)=>{let d=new Set(i);if(d.has(a))d.delete(a);else d.add(a);return Rn(d),d})}function Yn(a){let i=ge.rich[a];return i?Te(i,i.type):null}function Un(a){let i=a&&ge.rich[a.id];if(!i)return null;let d=(P)=>P.children.flatMap((I)=>I.type==="task"?[I,...d(I)]:d(I)),k=(P)=>{let I=d(P);return{id:P.id,title:P.title||"",status:P.status||"planned",type:P.type,color:/^#[0-9a-f]{6}$/i.test(P.color||"")?P.color:"",done:I.filter((F)=>F.status==="done").length,total:I.length,children:P.children.map(k)}};return i.children.map(k)}function it(a){let i=[],d=[a];while(d.length){let k=d.shift();for(let P of xe.current)if(P.parent===k&&P.id!==a&&!i.includes(P.id))i.push(P.id),d.push(P.id)}return i}async function Vn(a){if(!Q||!N.current)throw Error("Editing is paused until the store reconnects.");let i=[...it(a.id).reverse(),a.id];for(let d of i)await N.current.doc(`records/${d}`).delete();for(let d of ye.filter((k)=>i.includes(k.card_id)))await N.current.doc(`comments/${d.id}`).delete();for(let d of K.filter((k)=>i.includes(k.scope)||k.kind==="link"&&(i.includes(k.source)||i.includes(k.target))))await N.current.doc(`board_items/${d.id}`).delete();if(R((d)=>d.filter((k)=>!i.includes(k.id))),_(null),S(""),m(null),oe(null),pe(`Deleted "${a.title}"${i.length>1?` and ${i.length-1} ${i.length===2?"card":"cards"} under it`:""}.`),c&&i.includes(c))location.hash="#/"}function Wn(a){let i=ge.rich[a.id],d=it(a.id).map((k)=>xe.current.find((P)=>P.id===k)).filter(Boolean);return{options:st(),excluded:[a.id,...d.map((k)=>k.id)],onDelete:Vn,belowCount:{projects:d.filter((k)=>k.type==="initiative").length,tasks:d.filter((k)=>k.type==="task").length},childTypes:[...new Set((i?.children||[]).map((k)=>k.type))]}}function qn(a){let i=[],d=xe.current.find((k)=>k.id===a);while(d&&d.parent&&!i.includes(d.parent))i.push(d.parent),d=xe.current.find((k)=>k.id===d.parent);return i}function Gn(a){if(!Q)return;let i={id:a.id,title:a.title,kind:a.kind},d=a.kind==="venture"?{type:"initiative",parent:a.id,lock:i,kinds:["initiative"]}:a.kind==="task"?{type:"task",parent:a.id,lock:i,kinds:["task"]}:{type:"task",parent:a.id,lock:i,kinds:["task","initiative"]};_(null),ae({options:st(),defaults:d})}function Ve(a){we(a),ua(a)}function $e(){if(!Q||!N.current)throw Error("Editing is paused until the store reconnects.")}async function Zn(a){$e();let i=new Set(Y.map((P)=>P.id)),d=`user-${Qe(a.name)}`;while(i.has(d))d=_t("user");let k=new Date().toISOString();if(await N.current.doc(`users/${d}`).set({id:d,name:a.name,email:a.email||null,role:a.role||"Member",version:1,created_at:k,updated_at:k}),!Y.length&&!le)Ve(d)}async function Xn(a,i){$e(),await N.current.doc(`users/${a.id}`).update({name:i.name,email:i.email||null,role:i.role||"Member",version:(a.version||0)+1,updated_at:new Date().toISOString()})}async function Jn(a){if($e(),await N.current.doc(`users/${a.id}`).delete(),le===a.id)Ve("")}async function Qn(a,i){$e();let d=_t("comment"),k=new Date().toISOString();await N.current.doc(`comments/${d}`).set({id:d,card_id:a,author:i.author,text:i.text,mentions:i.mentions,version:1,created_at:k,updated_at:k})}async function eo(a){try{$e();let i=_t(a.kind),d=new Date().toISOString();await N.current.doc(`board_items/${i}`).set({...a,id:i,scope:c&&ve?c:"board",version:1,created_at:d,updated_at:d})}catch(i){pe(i?.message||"That was not saved. Try again.")}}async function to(a,i){try{$e(),await N.current.doc(`board_items/${a.id}`).update({...i,version:(a.version||0)+1,updated_at:new Date().toISOString()})}catch(d){pe(d?.message||"That change was not saved. Try again.")}}async function no(a){try{if($e(),await N.current.doc(`board_items/${a.id}`).delete(),a.kind==="note")for(let i of K.filter((d)=>d.kind==="link"&&(d.source===`note:${a.id}`||d.target===`note:${a.id}`)))await N.current.doc(`board_items/${i.id}`).delete()}catch(i){pe(i?.message||"That was not deleted. Try again.")}}async function oo(a){$e(),await N.current.doc(`comments/${a.id}`).delete()}function ao(a){let i=ye.filter((d)=>d.card_id===a.id).sort((d,k)=>String(d.created_at||"").localeCompare(String(k.created_at||"")));return React.createElement(Cn,{key:a.id,comments:i,users:Y,me:le,canEdit:Q,onPickMe:Ve,onPost:(d)=>Qn(a.id,d),onDelete:oo,onOpenPeople:()=>v(!0)})}function rt(){let a=g?.id;if(_(null),S(""),m(null),a)ue(a)}function Dt(a){if(!Q)return;let i=xe.current.find((d)=>d.id===a.id)||a;S(""),ue(null),m(null),_({...a,title:i.title||"",status:i.status||"planned",next_step:i.next_step||"",blocker_reason:i.blocker_reason||"",due_at:i.due_at||"",version:i.version||0,parent:i.parent||"",notes:i.notes||"",color:i.color||""})}function so(){let a=D?.latest;if(!a){rt();return}_((i)=>i&&{...i,title:a.title||"",status:a.status||"",next_step:a.next_step||"",blocker_reason:a.blocker_reason||"",due_at:a.due_at||"",version:a.version}),m(null),j((i)=>i+1)}async function io(a){if(!Q)return;let i=g,d=a.type||i.kind,k=d!==i.kind,P=null;if(k)if(d==="venture")P=i.id;else{let F=xe.current.find((se)=>se.id===a.parent);if(!F){S(`Pick where this ${d==="task"?"task":"project"} goes.`);return}P=F.type==="venture"?F.id:F.venture||F.id}if(d==="task"&&a.status==="blocked"&&!a.blocker_reason.trim()){S("Add a blocker reason when a task is blocked.");return}if(d==="task"&&a.due_at&&!/^\d{4}-\d{2}-\d{2}$/.test(a.due_at)){S("Write the due date as YYYY-MM-DD.");return}let I=Zt(d,i,a);if(k){if(Object.assign(I,{type:d,parent:d==="venture"?null:a.parent,venture:P}),d!=="initiative")I.color=null}if(!Object.keys(I).length){rt();return}ee({id:i.id,changes:I});try{let F=await Ue(i.id,I,i.version);if(k){for(let se of it(i.id)){let ce=xe.current.find((W)=>W.id===se);if(ce&&ce.venture!==P)await Ue(se,{venture:P})}if(c&&P!==c&&!(d==="venture"&&i.id===c))location.hash=`#/v/${P}`}else R((se)=>[...se,{id:i.id,changes:Xt(I,i),version:F.version}].slice(-10));pe(""),_(null),S(""),ue(i.id),m(null)}catch(F){if(F.code==="conflict"){let se=F.latest,ce=["title","status","next_step","notes","blocker_reason","due_at"].filter((W)=>String(a[W]??"")!==String(se[W]??"")).map((W)=>({key:W,yours:String(a[W]??""),latest:String(se[W]??"")}));_((W)=>W&&{...W,version:se.version}),m({latest:se,rows:ce})}else S(F.message||"The save did not land. Try again.")}finally{ee(null)}}async function Tt(){if(!Q)return;let a=q.at(-1);if(!a)return;try{let i=await Ue(a.id,a.changes,a.version);R((d)=>tn(d,a.id,i.version)),pe("")}catch(i){R((d)=>d.slice(0,-1)),pe(i.code==="conflict"?"Nothing to undo. That card changed since.":i.message)}}function ro(a){a.preventDefault();let i=ge.search(re);if(Z(i),!i.length)pe(re.trim()?`No cards match "${re.trim()}".`:"");else pe("")}let Me=Pe(()=>{if(!e)return null;if(!c)return{view:"overview",nodes:Ln(qt(ge.ventures),J),edges:[],tree:{ventures:ge.ventures,expanded:be}};if(!ve)return null;let a=Gt(ve);return{view:c,title:ve.venture.title,nodes:Ln(a.nodes,J),edges:a.edges}},[e,ge,ve,c,J,be]),lt=n.hidden||[],ct=(Me?.nodes||[]).filter((a)=>lt.includes(a.id)),Ot=Pe(()=>{if(!Me)return null;let a=Qt(Me.nodes,Me.edges,lt);return{...Me,...a,...hn(a.nodes,a.edges,Oe)}},[Me,lt,Oe]);function lo(a){if(a.command==="fit")E((i)=>i+1);if(a.command==="back")location.hash="#/";if(a.command==="zoom")location.hash=`#/v/${a.id}`;if(["show-all","only-blocked","only-active"].includes(a.command))p(a.command),E((i)=>i+1)}async function co(a){if(!Q)return;let i=Me?.nodes||[],d=Jt(i.find((k)=>k.id===a.source)?.data,i.find((k)=>k.id===a.target)?.data,i.map((k)=>k.id));if(!d.ok){pe(d.message);return}try{let k=i.find((I)=>I.id===d.id),P=await Ue(d.id,d.changes,d.version);R((I)=>[...I,{id:d.id,changes:{depends_on:[...k?.data.depends_on||[]]},version:P.version}].slice(-10)),pe("")}catch(k){pe(k.message)}}function uo(){let a=new Set(ct.map((d)=>d.id)),i=(A.current.hidden||[]).filter((d)=>!a.has(d));at({...A.current,hidden:i},{hidden:i})}z(()=>{if(g||!ie)return;let a=0,i=0,d=()=>{let k=document.querySelector(`[data-record-id="${CSS.escape(ie)}"]`);if(k)k.focus();if(document.activeElement?.getAttribute?.("data-record-id")===ie||i>10)return;i+=1,a=window.setTimeout(d,40)};return a=window.setTimeout(d,0),()=>clearTimeout(a)},[g,ie,e]);let po={connecting:"Connecting",slow:"Still connecting",live:"Live store",offline:"Offline",none:"No store here"}[s],mo=s==="live"?"live":s==="offline"||s==="none"?"offline":"reconnecting",fo=c&&e&&!ve;return React.createElement(React.Fragment,null,React.createElement("header",{className:"top"},React.createElement("a",{className:"brand",href:"#/"},React.createElement("span",{className:"brand-mark"},"✦"),React.createElement("span",null,React.createElement("b",null,"CHASSIS"),React.createElement("small",{className:"mono"},"Chief of staff console"))),React.createElement("span",{className:`live mono link-${mo}`,role:"status","aria-live":"polite"},React.createElement("i",{className:"dot","aria-hidden":"true"}),po),React.createElement("button",{className:"theme-btn",onClick:Fn,"aria-label":`Theme: ${f}. Switch to ${f==="dark"?"light":"dark"} mode`},f==="dark"?"☾":"☀"," ",f)),React.createElement("main",{id:"canvas",tabIndex:-1},React.createElement("div",{className:"intro"},React.createElement("div",null,React.createElement("p",{className:"mono"},"Command canvas"),React.createElement("h1",null,"Every venture. One clear view."),React.createElement("p",{className:"lede"},"Open a venture to see the work, the links, and what needs you next.")),React.createElement("span",{className:"intro-actions"},l&&e&&s!=="none"?React.createElement("button",{className:"btn",type:"button",onClick:$t,"aria-disabled":!Q||void 0,disabled:!Q},"+ Add card"):null,e&&s!=="none"?React.createElement("button",{className:"btn ghost",type:"button",onClick:()=>v(!0)},"People"):null,l?React.createElement("button",{className:"btn ghost",type:"button",onClick:Tt,disabled:!q.length,"aria-disabled":!Q||void 0},"Undo"):null,e&&React.createElement("span",{className:"mode mono"},!l?"Read only":Q?"Editing on":"Editing paused"))),c&&React.createElement("p",{className:"crumbs"},React.createElement("button",{type:"button",className:"back",onClick:()=>{location.hash="#/"}},"Back to all"),React.createElement("span",{className:"mono"},ve?.venture.title||c)),React.createElement("form",{className:"search",role:"search",onSubmit:ro},React.createElement("label",{className:"sr",htmlFor:"record-search"},"Search records"),React.createElement("input",{id:"record-search",value:re,onChange:(a)=>C(a.target.value),placeholder:"Search cards"}),React.createElement("button",{className:"btn",type:"submit"},"Search")),React.createElement(sn,{record:te&&ge.byId[te.id]?te:null}),React.createElement("div",{className:"canvas-stack"},React.createElement("div",{className:"canvas-overlays"},T?React.createElement("p",{className:"attn",role:"status"},T):null,H.length?React.createElement("button",{type:"button",className:"btn hits-close",onClick:()=>Z([])},"Close hits"):null,H.length?React.createElement("ul",{className:"hits",onWheel:(a)=>{a.stopPropagation(),a.currentTarget.scrollTop+=a.deltaY}},H.map((a)=>React.createElement("li",{key:a.id},a.type==="venture"?React.createElement("button",{type:"button",onClick:()=>{location.hash=`#/v/${a.id}`}},a.title):React.createElement("span",{className:"hit-note"},a.title)))):null,ct.length?React.createElement("button",{type:"button",className:"btn ghost show-hidden",onClick:uo},"Show hidden (",ct.length,")"):null),s==="none"?React.createElement("section",{className:"panel empty",role:"alert"},React.createElement("h2",null,"The card store isn't available here"),React.createElement("p",null,"Open this page signed in to Claude to see your ventures.")):!e?React.createElement("section",{className:"panel empty",role:"status"},s==="slow"?"The card store has not answered yet. Your cards will appear as soon as it does.":"Loading your canvas…"):fo?React.createElement("section",{className:"panel empty"},React.createElement("h2",null,"That venture isn't here"),React.createElement("p",null,"It may have been renamed or removed."),React.createElement("button",{className:"btn",onClick:()=>{location.hash="#/"}},"Back to all")):!ge.ventures.length?React.createElement("section",{className:"panel empty"},React.createElement("h2",null,"No ventures yet"),React.createElement("p",null,"Add your first venture with the Add card button, or ask Claude in chat to add one."),Q?React.createElement("button",{className:"btn",type:"button",onClick:$t},"+ Add card"):null):Ot?React.createElement(pn,{onPausedMove:()=>pe("Moving cards is paused until the store reconnects."),model:Ot,layout:n,writes:l,canEdit:Q,fitSignal:w,onLayout:Bn,onOpen:(a)=>{location.hash=`#/v/${a}`},onEdit:Dt,onHover:oe,onClear:()=>oe(null),onHide:Hn,onLink:co,onToggle:zn,onAdd:Gn,items:K,scope:c&&ve?c:"board",onItemAdd:eo,onItemUpdate:to,onItemRemove:no}):null)),g?React.createElement(wn,{key:`${L}-${g.id}`,record:g,comments:ao(g),outline:Un(g),...Wn(g),onOpenChild:(a)=>{let i=Yn(a);if(i)Dt(i)},message:b,canEdit:Q,conflict:D,bindClose:(a)=>{St.current=a},onClose:rt,onUseLatest:so,onSave:io}):null,ke?React.createElement(Nn,{users:Y,me:le,canEdit:Q,onClose:()=>v(!1),onAdd:Zn,onUpdate:Xn,onRemove:Jn,onPickMe:Ve}):null,fe?React.createElement(bn,{options:fe.options,defaults:fe.defaults,onClose:()=>ae(null),onCreate:Kn}):null,e&&s!=="none"?React.createElement(Pn,{db:s==="live"?N.current:null,store:ge,scope:c&&ve?c:"board",ventureTitle:ve?.venture.title,comments:ye,users:Y,me:le,canEdit:Q}):null,React.createElement(gn,{open:ne,ventures:ge.ventures,onClose:()=>he(!1),onRun:lo}))}Mt(document.getElementById("root")).render(React.createElement(da,null));})();
+</script>
