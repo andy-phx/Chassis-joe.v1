@@ -1,0 +1,86 @@
+# Putting Chassis on a server
+
+For the developer. None of this has been run on a real server yet. The app itself, the
+import, backup, restore, promote and back were all run and tested on a build machine.
+Treat the unit files, the Caddyfile and the Dockerfile as a starting point to check.
+
+## Layout on the server
+
+    /srv/chassis/venv/                 one Python environment for both copies
+    /srv/chassis/dev/code/             the dev copy's code (a Git checkout of this repo's app/ folder)
+    /srv/chassis/dev/current -> code   so the same service unit works for dev
+    /srv/chassis/dev/data/chassis.db   dev's own data
+    /srv/chassis/prod/releases/<id>/   every version prod has run
+    /srv/chassis/prod/current -> releases/<id>
+    /srv/chassis/prod/data/chassis.db  prod's data
+    /srv/chassis/prod/backups/         a backup before every promote, plus nightly backups
+    /etc/chassis/prod.env, dev.env     settings and secrets, mode 600
+
+## Steps
+
+1. A small Ubuntu LTS server. Create a `chassis` user. Open only ports 22, 80 and 443.
+   Turn on unattended security updates. SSH by key only.
+2. Point two names at the server: one for prod, one for dev.
+3. Install Python 3.11 or newer, Node 18 or newer, Git and Caddy.
+4. Check out this repo. Copy `app/` to `/srv/chassis/dev/code`, and link
+   `/srv/chassis/dev/current` to it.
+5. `python -m venv /srv/chassis/venv && /srv/chassis/venv/bin/pip install /srv/chassis/dev/code[agent]`
+6. Build the page: `cd /srv/chassis/dev/code/web && npm ci && python build.py`.
+   build.py reads `../../chassis-canvas/chassis-canvas.html`, so keep that file beside `app/`
+   or pass its path.
+7. Write `/etc/chassis/prod.env` and `dev.env` from `deploy/env.example`. Dev uses port 8801
+   and its own CHASSIS_DB and CHASSIS_WEB_DIR.
+8. Install `deploy/chassis@.service`, `chassis-backup.service` and `chassis-backup.timer`.
+9. First release: `chassisctl promote --root /srv/chassis --restart "systemctl restart chassis@prod"`.
+   Allow the chassis user to run exactly that restart through sudoers.
+10. Create the store and the first admin, with prod's settings loaded:
+    `chassisctl init`, then `chassisctl add-person --name ... --email ... --role admin`.
+11. Import the cards: `chassisctl import chassis-export.json`, then `chassisctl counts`
+    and compare with the counts from the Claude canvas.
+12. Put `deploy/Caddyfile` in place with the two real names and start Caddy.
+13. Start `chassis@prod`, `chassis@dev` and the backup timer.
+14. Run the 1A checks in docs/STATUS.md on the server. Keep the Claude canvas as the live
+    board until every one passes.
+
+## Day to day
+
+    chassisctl status  --root /srv/chassis
+    chassisctl promote --root /srv/chassis --restart "systemctl restart chassis@prod"
+    chassisctl back    --root /srv/chassis --restart "systemctl restart chassis@prod"
+    chassisctl refresh-dev --root /srv/chassis        # copy prod's data into dev (stop dev first)
+    chassisctl backup /srv/chassis/prod/backups/manual
+    chassisctl restore <backup file>                  # stop the copy first
+    chassisctl add-agent --name Hermes                # prints the agent key once
+
+Promote copies dev's code into a new release, starts it against a copy of prod's data,
+checks that the app answers, the cards load and a login works, backs up prod's data, and
+only then switches prod over. A change that fails those checks is refused and prod is not
+restarted. Back switches prod to the release before. Neither touches prod's data.
+
+Measured on the build machine: prod was unreachable for about half a second during a
+restart. The canvas reconnects by itself.
+
+## Hermes
+
+Run Hermes on this server. Give it the connector as a local program:
+
+    command: /srv/chassis/venv/bin/python -m chassis_app.mcp_server
+    working directory: /srv/chassis/prod/current
+    environment: CHASSIS_URL=http://127.0.0.1:8800  CHASSIS_AGENT_KEY=<the key from add-agent>
+
+It gets four tools: list_cards, read_card, search_cards and add_note. The connector was
+proven with a standard MCP client. It has not been tried with Hermes itself.
+
+## Rules that keep the back button working
+
+- Table changes are additive: new tables and new columns only. An older release must be
+  able to run against the newer database.
+- Python packages are shared by all releases. Adding one is safe. Upgrading or removing
+  one needs a check that the previous release still runs.
+
+## Before real people log in
+
+- HTTPS on a real name. The session cookie is only sent over HTTPS.
+- A restore test on the server: back up, restore into dev, compare counts.
+- An off-server copy of the nightly backups.
+- A second pair of eyes on chassis_app/auth.py and api.py.

@@ -1,0 +1,295 @@
+"""Reads and writes for every stored item, with history, undo and overwrite protection."""
+import json
+import re
+from dataclasses import dataclass
+
+from chassis_app.db import now, write
+
+CARDS = "records"
+COLLECTIONS = {CARDS, "users", "comments", "board_items", "layout", "homer_messages", "homer_summaries"}
+ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$")
+MAX_DOC_BYTES = 256 * 1024
+
+
+class StoreError(Exception):
+    status = 400
+    code = "invalid"
+
+    def __init__(self, message, **details):
+        super().__init__(message)
+        self.details = details
+
+
+class NotFound(StoreError):
+    status, code = 404, "not_found"
+
+
+class Conflict(StoreError):
+    status, code = 409, "conflict"
+
+
+@dataclass(frozen=True)
+class Actor:
+    id: str
+    name: str
+    kind: str = "person"  # person | agent | system
+
+
+SYSTEM = Actor("system", "System", "system")
+
+
+def _check_names(collection, doc_id):
+    if collection not in COLLECTIONS:
+        raise NotFound(f"Unknown collection: {collection}")
+    if not isinstance(doc_id, str) or not ID_PATTERN.match(doc_id):
+        raise StoreError("Ids use letters, numbers, dot, dash, underscore or colon, up to 160 characters.")
+
+
+def _check_card(connection, data, *, check_parent=True):
+    """Cards are flexible. Only an id, a kind and a title are required."""
+    title = data.get("title")
+    if not isinstance(title, str) or not title.strip() or len(title) > 300:
+        raise StoreError("A card needs a title of 1 to 300 characters.", field="title")
+    kind = data.get("type")
+    if not isinstance(kind, str) or not re.match(r"^[a-z][a-z0-9_-]{0,39}$", kind):
+        raise StoreError("A card kind is a short lowercase word, such as venture, initiative or task.", field="type")
+    for name in ("owner", "next_step", "status", "notes", "body", "blocker_reason", "due_at", "color"):
+        if data.get(name) is not None and not isinstance(data[name], str):
+            raise StoreError(f"{name} must be text or empty.", field=name)
+    for name in ("tags", "depends_on"):
+        value = data.get(name)
+        if value is None:
+            continue
+        if not isinstance(value, list) or len(value) > 100 or not all(isinstance(v, str) and 0 < len(v) <= 160 for v in value):
+            raise StoreError(f"{name} must be a list of up to 100 short text values.", field=name)
+    if data.get("fields") is not None and not isinstance(data["fields"], dict):
+        raise StoreError("fields must hold named custom fields.", field="fields")
+    parent = data.get("parent")
+    if parent is not None:
+        if not isinstance(parent, str):
+            raise StoreError("parent must be a card id or empty.", field="parent")
+        if parent == data.get("id"):
+            raise StoreError("A card cannot sit under itself.", field="parent")
+        if check_parent:
+            row = connection.execute("SELECT deleted FROM docs WHERE collection = ? AND id = ?", (CARDS, parent)).fetchone()
+            if row is None or row["deleted"]:
+                raise StoreError("That parent card does not exist.", field="parent")
+
+
+def _row(connection, collection, doc_id):
+    return connection.execute("SELECT * FROM docs WHERE collection = ? AND id = ?", (collection, doc_id)).fetchone()
+
+
+def _public(row):
+    return {"collection": row["collection"], "id": row["id"], "version": row["version"], "deleted": bool(row["deleted"]),
+            "archived": bool(row["archived"]), "seq": row["seq"], "updated_at": row["updated_at"],
+            "data": None if row["deleted"] else json.loads(row["data"])}
+
+
+def _record(connection, collection, doc_id, op, before, after, actor, undoes=None):
+    cursor = connection.execute(
+        "INSERT INTO history (collection, doc_id, op, before, after, actor_id, actor_name, actor_kind, at, undoes) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (collection, doc_id, op, None if before is None else json.dumps(before), None if after is None else json.dumps(after),
+         actor.id, actor.name, actor.kind, now(), undoes))
+    return cursor.lastrowid
+
+
+def _save(connection, collection, doc_id, data, version, actor, op, before, *, created_at=None, undoes=None):
+    stamp = now()
+    data = dict(data)
+    data["id"] = data.get("id") or doc_id
+    data["version"] = version
+    data["updated_at"] = stamp
+    data["updated_by"] = actor.name
+    data.setdefault("created_at", created_at or stamp)
+    encoded = json.dumps(data, ensure_ascii=False)
+    if len(encoded.encode()) > MAX_DOC_BYTES:
+        raise StoreError("That item is too large to save.")
+    seq = _record(connection, collection, doc_id, op, before, data, actor, undoes)
+    connection.execute(
+        "INSERT INTO docs (collection, id, data, version, deleted, archived, created_at, updated_at, updated_by, seq) "
+        "VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?) "
+        "ON CONFLICT (collection, id) DO UPDATE SET data = excluded.data, version = excluded.version, deleted = 0, "
+        "archived = excluded.archived, updated_at = excluded.updated_at, updated_by = excluded.updated_by, seq = excluded.seq",
+        (collection, doc_id, encoded, version, 1 if data.get("archived") else 0, data["created_at"], stamp, actor.id, seq))
+    return _public(_row(connection, collection, doc_id))
+
+
+def get(connection, collection, doc_id):
+    _check_names(collection, doc_id)
+    row = _row(connection, collection, doc_id)
+    if row is None or row["deleted"]:
+        raise NotFound("That item does not exist.")
+    return _public(row)
+
+
+def list_docs(connection, collection, *, include_archived=False):
+    if collection not in COLLECTIONS:
+        raise NotFound(f"Unknown collection: {collection}")
+    sql = "SELECT * FROM docs WHERE collection = ? AND deleted = 0"
+    if not include_archived:
+        sql += " AND archived = 0"
+    return [_public(row) for row in connection.execute(sql + " ORDER BY id", (collection,))]
+
+
+def latest_seq(connection):
+    return connection.execute("SELECT COALESCE(MAX(seq), 0) AS seq FROM history").fetchone()["seq"]
+
+
+def changes_since(connection, since):
+    """Everything that changed after a point, so an open screen can catch up."""
+    rows = connection.execute("SELECT * FROM docs WHERE seq > ? ORDER BY seq", (since,)).fetchall()
+    return {"seq": latest_seq(connection), "changes": [_public(row) for row in rows]}
+
+
+def put(connection, collection, doc_id, data, actor, *, expected_version=None, check_parent=True):
+    """Create an item, or replace one that exists."""
+    _check_names(collection, doc_id)
+    if not isinstance(data, dict):
+        raise StoreError("An item is a set of named fields.")
+    if data.get("id") not in (None, doc_id):
+        raise StoreError("The id inside the item must match its address.")
+    with write(connection):
+        row = _row(connection, collection, doc_id)
+        exists = row is not None and not row["deleted"]
+        stored = row["version"] if row is not None else 0
+        before = json.loads(row["data"]) if exists else None
+        claimed = data.get("version") if isinstance(data.get("version"), int) else None
+        if exists:
+            if expected_version is not None and expected_version != stored:
+                raise Conflict("This item changed before your save landed. Reload to see the latest.", current_version=stored, latest=before)
+            if expected_version is None and claimed is not None and claimed not in (stored + 1,):
+                raise Conflict("This item changed before your save landed. Reload to see the latest.", current_version=stored, latest=before)
+        elif expected_version not in (None, 0):
+            raise Conflict("That item no longer exists.", current_version=0)
+        merged = dict(data) | {"id": doc_id}
+        if collection == CARDS:
+            _check_card(connection, merged, check_parent=check_parent)
+        return _save(connection, collection, doc_id, merged, stored + 1, actor, "update" if exists else "create", before,
+                     created_at=(before or {}).get("created_at"))
+
+
+def patch(connection, collection, doc_id, changes, actor, *, expected_version=None):
+    """Change some fields of an item and keep the rest."""
+    _check_names(collection, doc_id)
+    if not isinstance(changes, dict) or not changes:
+        raise StoreError("Send at least one field to change.")
+    with write(connection):
+        row = _row(connection, collection, doc_id)
+        if row is None or row["deleted"]:
+            raise NotFound("That item does not exist.")
+        stored, before = row["version"], json.loads(row["data"])
+        claimed = changes.get("version") if isinstance(changes.get("version"), int) else None
+        if expected_version is None and claimed is not None:
+            expected_version = claimed - 1
+        if expected_version is not None and expected_version != stored:
+            raise Conflict("This item changed before your save landed. Reload to see the latest.", current_version=stored, latest=before)
+        merged = before | {key: value for key, value in changes.items() if key not in ("id", "created_at")}
+        if collection == CARDS:
+            _check_card(connection, merged)
+        return _save(connection, collection, doc_id, merged, stored + 1, actor, "update", before, created_at=before.get("created_at"))
+
+
+def delete(connection, collection, doc_id, actor, *, expected_version=None):
+    """Remove an item from the board. Its last content stays in the history."""
+    _check_names(collection, doc_id)
+    with write(connection):
+        row = _row(connection, collection, doc_id)
+        if row is None or row["deleted"]:
+            raise NotFound("That item does not exist.")
+        if expected_version is not None and expected_version != row["version"]:
+            raise Conflict("This item changed before your delete landed.", current_version=row["version"])
+        before = json.loads(row["data"])
+        seq = _record(connection, collection, doc_id, "delete", before, None, actor)
+        connection.execute("UPDATE docs SET deleted = 1, archived = 0, data = '{}', version = version + 1, updated_at = ?, "
+                           "updated_by = ?, seq = ? WHERE collection = ? AND id = ?", (now(), actor.id, seq, collection, doc_id))
+        return _public(_row(connection, collection, doc_id))
+
+
+def _descendants(connection, card_id):
+    cards = {row["id"]: json.loads(row["data"]) for row in
+             connection.execute("SELECT id, data FROM docs WHERE collection = ? AND deleted = 0", (CARDS,))}
+    found, queue = [], [card_id]
+    while queue:
+        current = queue.pop()
+        for other_id, data in cards.items():
+            if data.get("parent") == current and other_id not in found:
+                found.append(other_id)
+                queue.append(other_id)
+    return found
+
+
+def set_archived(connection, card_id, archived, actor):
+    """Hide a card and everything under it, or bring the same set back."""
+    _check_names(CARDS, card_id)
+    with write(connection):
+        row = _row(connection, CARDS, card_id)
+        if row is None or row["deleted"]:
+            raise NotFound("That card does not exist.")
+        changed = []
+        for target in [card_id, *_descendants(connection, card_id)]:
+            target_row = _row(connection, CARDS, target)
+            before = json.loads(target_row["data"])
+            if archived and before.get("archived"):
+                continue
+            if not archived and (not before.get("archived") or before.get("archived_with") != card_id):
+                continue
+            after = dict(before)
+            if archived:
+                after |= {"archived": True, "archived_at": now(), "archived_by": actor.name, "archived_with": card_id}
+            else:
+                for key in ("archived", "archived_at", "archived_by", "archived_with"):
+                    after.pop(key, None)
+            changed.append(_save(connection, CARDS, target, after, target_row["version"] + 1, actor,
+                                 "archive" if archived else "unarchive", before, created_at=before.get("created_at")))
+        return changed
+
+
+def history(connection, *, collection=None, doc_id=None, limit=50, before_seq=None):
+    sql, args = "SELECT * FROM history WHERE 1 = 1", []
+    if collection:
+        sql, args = sql + " AND collection = ?", args + [collection]
+    if doc_id:
+        sql, args = sql + " AND doc_id = ?", args + [doc_id]
+    if before_seq:
+        sql, args = sql + " AND seq < ?", args + [before_seq]
+    rows = connection.execute(sql + " ORDER BY seq DESC LIMIT ?", args + [max(1, min(int(limit), 500))]).fetchall()
+    return [{"seq": r["seq"], "collection": r["collection"], "id": r["doc_id"], "op": r["op"], "at": r["at"],
+             "actor": {"id": r["actor_id"], "name": r["actor_name"], "kind": r["actor_kind"]}, "undoes": r["undoes"],
+             "before": json.loads(r["before"]) if r["before"] else None,
+             "after": json.loads(r["after"]) if r["after"] else None} for r in rows]
+
+
+def undo(connection, seq, actor):
+    """Put an item back to how it was before one change, if nothing has changed it since."""
+    with write(connection):
+        entry = connection.execute("SELECT * FROM history WHERE seq = ?", (seq,)).fetchone()
+        if entry is None:
+            raise NotFound("That change does not exist.")
+        collection, doc_id = entry["collection"], entry["doc_id"]
+        row = _row(connection, collection, doc_id)
+        if row is None or row["seq"] != seq:
+            raise Conflict("That item has changed again since. Undo the newer change first.", current_seq=row["seq"] if row else None)
+        before = json.loads(entry["before"]) if entry["before"] else None
+        current = None if row["deleted"] else json.loads(row["data"])
+        if before is None:
+            new_seq = _record(connection, collection, doc_id, "delete", current, None, actor, undoes=seq)
+            connection.execute("UPDATE docs SET deleted = 1, archived = 0, data = '{}', version = version + 1, updated_at = ?, "
+                               "updated_by = ?, seq = ? WHERE collection = ? AND id = ?", (now(), actor.id, new_seq, collection, doc_id))
+            return _public(_row(connection, collection, doc_id))
+        return _save(connection, collection, doc_id, before, row["version"] + 1, actor, "undo", current,
+                     created_at=before.get("created_at"), undoes=seq)
+
+
+def search_cards(connection, text, *, limit=25):
+    needle = (text or "").strip().casefold()
+    hits = []
+    for doc in list_docs(connection, CARDS):
+        data = doc["data"]
+        haystack = " ".join(str(data.get(k) or "") for k in ("title", "next_step", "notes", "body", "owner")) + " " + " ".join(data.get("tags") or [])
+        if not needle or needle in haystack.casefold():
+            hits.append(doc)
+        if len(hits) >= limit:
+            break
+    return hits

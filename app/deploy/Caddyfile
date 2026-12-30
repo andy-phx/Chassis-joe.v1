@@ -1,0 +1,11 @@
+# Caddy gets and renews the HTTPS certificates by itself once the names point at this server.
+chassis.example.com {
+	encode gzip
+	reverse_proxy 127.0.0.1:8800
+}
+
+# The dev copy. Keep it behind its own name and only give its logins to people who build.
+chassis-dev.example.com {
+	encode gzip
+	reverse_proxy 127.0.0.1:8801
+}

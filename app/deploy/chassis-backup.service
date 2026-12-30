@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly Chassis backup (prod)
+
+[Service]
+Type=oneshot
+User=chassis
+EnvironmentFile=/etc/chassis/prod.env
+WorkingDirectory=/srv/chassis/prod/current
+ExecStart=/srv/chassis/venv/bin/python -m chassis_app.cli backup /srv/chassis/prod/backups/nightly
+ExecStartPost=/usr/bin/find /srv/chassis/prod/backups/nightly -name 'chassis-*.db' -mtime +30 -delete

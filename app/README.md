@@ -1,0 +1,66 @@
+# Chassis web app (milestone 1A)
+
+The canvas Andy built in Claude, running as its own web app with a login per person.
+Everything here is new. Nothing outside this folder was changed.
+
+Read docs/STATUS.md first. It lists what was built, what was proven by a test, and what
+is only written or left out.
+
+## What is in here
+
+| Folder | What it is |
+|---|---|
+| chassis_app/ | The server: database, cards with history and undo, logins, agent access, import, backup, promote and back |
+| web/ | The sign-in page, the adapter that connects the canvas to the server, and the page build |
+| tests/ | 44 automated tests (made-up data) |
+| tests/e2e/ | Three checks that run the real thing: a browser check, a release drill, an agent connector check |
+| deploy/ | Files for running it on a server (written, not yet run on a server) |
+| docs/ | STATUS.md and DEPLOY.md |
+
+## Run it on your own computer
+
+Needs Python 3.11 or newer and Node 18 or newer.
+
+    cd app
+    python -m venv .venv && . .venv/bin/activate
+    pip install -e ".[dev]"
+    (cd web && npm install && python build.py)
+
+    export CHASSIS_DB=data/chassis.db CHASSIS_INSECURE_COOKIE=1
+    chassisctl init
+    chassisctl add-person --name "Your Name" --email you@example.com --role admin
+    chassisctl serve --port 8800
+
+Open http://127.0.0.1:8800 and sign in. CHASSIS_INSECURE_COOKIE=1 is for a computer
+without HTTPS only. Never set it on the server.
+
+## Load the cards from the Claude canvas
+
+Ask the Chassis chat in Claude to export every collection of the canvas as one JSON file
+shaped `{"records": [{"id": ..., "data": {...}}], "board_items": [...], "layout": [...]}`.
+Keep that file out of Git. Then:
+
+    chassisctl import chassis-export.json
+    chassisctl counts
+
+## Run the tests
+
+    python -m pytest
+    python tests/e2e/release_drill.py
+    python tests/e2e/agent_connector_check.py
+    # with the server running and two accounts created:
+    python tests/e2e/browser_check.py http://127.0.0.1:8800 ADMIN_EMAIL ADMIN_PASSWORD EDITOR_EMAIL EDITOR_PASSWORD
+
+The browser check needs Google Chrome and `pip install playwright`.
+
+## How the pieces fit
+
+- One SQLite file holds everything. Every change is written to a history table with who
+  made it and the content before and after. Undo restores the "before".
+- A save names the version it started from. If someone else saved first, the save is
+  refused and nothing is overwritten.
+- Cards need only a kind and a title. Owner, next step, tags and any custom field are optional.
+- People sign in with an email and password. Roles are admin and editor.
+- Agents (Hermes) use a key. They can read cards and add notes, and nothing else.
+- The canvas page is the live page from Claude, unchanged. web/chassis-client.js answers
+  the three things the page asks its host for: a data store, the signed-in user, and an AI.

@@ -1,0 +1,23 @@
+# One unit for both copies: chassis@prod and chassis@dev.
+#   /srv/chassis/prod/current -> the release prod runs (set by `chassisctl promote`)
+#   /srv/chassis/dev/current  -> a link to /srv/chassis/dev/code
+[Unit]
+Description=Chassis (%i)
+After=network.target
+
+[Service]
+User=chassis
+Group=chassis
+WorkingDirectory=/srv/chassis/%i/current
+EnvironmentFile=/etc/chassis/%i.env
+ExecStart=/srv/chassis/venv/bin/python -m chassis_app.cli serve --host 127.0.0.1 --port ${CHASSIS_PORT}
+Restart=on-failure
+RestartSec=1
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/srv/chassis/%i/data
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

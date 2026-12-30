@@ -1,0 +1,85 @@
+from fastapi.testclient import TestClient
+
+from chassis_app import auth
+from conftest import PASSWORD, Signed, add_person, card
+
+
+def test_pages_need_a_login(app):
+    client = TestClient(app, follow_redirects=False)
+    assert client.get("/").status_code == 303 and client.get("/").headers["location"] == "/login"
+    assert client.get("/login").status_code == 200
+    for path in ("/api/sync", "/api/docs/records", "/api/history", "/api/admin/accounts", "/api/session"):
+        assert client.get(path).status_code == 401, path
+
+
+def test_wrong_password_is_refused_and_repeated_tries_lock_the_account(app, connection):
+    add_person(connection, "Eden Editor", "eden@example.test", "editor")
+    client = TestClient(app)
+    for _ in range(auth.MAX_FAILED):
+        assert client.post("/api/login", json={"email": "eden@example.test", "password": "nope-nope-nope"}).status_code == 401
+    assert client.post("/api/login", json={"email": "eden@example.test", "password": PASSWORD}).status_code == 429
+
+
+def test_passwords_and_keys_are_not_stored_in_the_clear(app, connection):
+    add_person(connection, "Eden Editor", "eden@example.test", "editor")
+    _, key = auth.create_agent(connection, name="Hermes")
+    Signed(app, "eden@example.test")
+    dump = "\n".join(str(tuple(row)) for table in ("accounts", "sessions") for row in connection.execute(f"SELECT * FROM {table}"))
+    assert PASSWORD not in dump and key not in dump
+
+
+def test_writes_need_the_page_token(editor):
+    reply = editor.client.put("/api/docs/records/venture-cedar", json=card())
+    assert reply.status_code == 403 and reply.json()["error"]["code"] == "csrf"
+
+
+def test_session_says_who_is_signed_in(editor):
+    session = editor.get("/api/session").json()
+    assert session["account"]["name"] == "Eden Editor" and session["account"]["role"] == "editor"
+    assert session["account"]["person_id"].startswith("user-") and session["can_write"] is True
+
+
+def test_each_person_gets_an_entry_in_the_people_list(admin):
+    names = sorted(doc["data"]["name"] for doc in admin.get("/api/docs/users").json()["docs"])
+    assert names == ["Avery Admin", "Eden Editor"]
+
+
+def test_editor_cannot_reach_admin_or_agent_endpoints(editor):
+    assert editor.get("/api/admin/accounts").status_code == 403
+    assert editor.send("POST", "/api/admin/accounts", {"name": "X", "email": "x@example.test", "role": "admin", "password": PASSWORD}).status_code == 403
+    assert editor.send("POST", "/api/admin/agents", {"name": "Hermes"}).status_code == 403
+    assert editor.get("/api/agent/cards").status_code == 403
+
+
+def test_admin_adds_a_person_who_can_then_sign_in(app, admin):
+    made = admin.send("POST", "/api/admin/accounts", {"name": "Casey Consultant", "email": "casey@example.test", "role": "editor", "password": PASSWORD})
+    assert made.status_code == 200, made.text
+    casey = Signed(app, "casey@example.test")
+    assert casey.send("PUT", "/api/docs/records/venture-cedar", card()).status_code == 200
+
+
+def test_deactivated_person_is_signed_out(app, admin, editor):
+    assert admin.send("POST", f"/api/admin/accounts/{editor.account['id']}/active", {"active": False}).status_code == 200
+    assert editor.get("/api/sync").status_code == 401
+    assert TestClient(app).post("/api/login", json={"email": "eden@example.test", "password": PASSWORD}).status_code == 401
+
+
+def test_password_reset_signs_the_person_out(app, admin, editor):
+    assert admin.send("POST", f"/api/admin/accounts/{editor.account['id']}/password", {"password": "a-brand-new-password-2"}).status_code == 200
+    assert editor.get("/api/sync").status_code == 401
+    assert Signed(app, "eden@example.test", "a-brand-new-password-2").get("/api/sync").status_code == 200
+
+
+def test_short_password_is_refused(admin):
+    reply = admin.send("POST", "/api/admin/accounts", {"name": "X", "email": "x@example.test", "role": "editor", "password": "short"})
+    assert reply.status_code == 400
+
+
+def test_logout_ends_the_session(editor):
+    assert editor.send("POST", "/api/logout").status_code == 200
+    assert editor.get("/api/sync").status_code == 401
+
+
+def test_security_headers_are_set(app):
+    headers = TestClient(app).get("/login").headers
+    assert "script-src 'self'" in headers["content-security-policy"] and headers["x-frame-options"] == "DENY"
