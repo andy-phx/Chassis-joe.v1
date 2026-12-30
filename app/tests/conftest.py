@@ -1,5 +1,6 @@
 import os
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -23,7 +24,7 @@ class Signed:
         assert reply.status_code == 200, reply.text
         if two_step:
             assert reply.json()["two_step"] is True
-            reply = self.client.post("/api/login/verify", json={"ticket": reply.json()["ticket"], "code": auth.totp_code(two_step)})
+            reply = self.client.post("/api/login/verify", json={"ticket": reply.json()["ticket"], "code": next_code(two_step)})
             assert reply.status_code == 200, reply.text
         self.csrf = reply.json()["csrf"]
         self.account = reply.json()["account"]
@@ -54,6 +55,12 @@ def app(tmp_path, web):
 @pytest.fixture
 def connection(app):
     return app.state.connection
+
+
+def next_code(secret):
+    """The code for the next 30-second step. A code is accepted once, so a test that has just
+    used the current one asks for the next (the server accepts one step either side)."""
+    return auth.totp_code(secret, at=time.time() + 30)
 
 
 def add_person(connection, name, email, role):

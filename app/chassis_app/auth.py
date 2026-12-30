@@ -3,6 +3,7 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import re
 import secrets
 import struct
@@ -12,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from chassis_app.db import now, write
 from chassis_app.store import Actor
 
+log = logging.getLogger("chassis.auth")
 SESSION_DAYS = 14
 MAX_FAILED = 8
 LOCK_MINUTES = 15
@@ -99,7 +101,7 @@ def set_password(connection, account_id, password):
     with write(connection):
         done = connection.execute("UPDATE accounts SET password_hash = ?, failed_logins = 0, locked_until = NULL, updated_at = ? "
                                   "WHERE id = ? AND kind = 'person'", (_hash_password(password), now(), account_id)).rowcount
-        connection.execute("DELETE FROM sessions WHERE account_id = ?", (account_id,))
+        _end_logins(connection, account_id)
     if not done:
         raise AuthError("No person with that id.", 404)
 
@@ -108,7 +110,7 @@ def set_active(connection, account_id, active):
     with write(connection):
         done = connection.execute("UPDATE accounts SET active = ?, updated_at = ? WHERE id = ?", (1 if active else 0, now(), account_id)).rowcount
         if not active:
-            connection.execute("DELETE FROM sessions WHERE account_id = ?", (account_id,))
+            _end_logins(connection, account_id)
     if not done:
         raise AuthError("No account with that id.", 404)
 
@@ -140,9 +142,27 @@ def totp_code(secret, at=None, step=30):
     return f"{(struct.unpack('>I', digest[offset:offset + 4])[0] & 0x7FFFFFFF) % 1_000_000:06d}"
 
 
-def _totp_ok(secret, code):
+def _totp_step(secret, code, after=None):
+    """The time step a code belongs to, or None. A step at or before `after` was already used."""
+    if not secret:
+        return None
     code = re.sub(r"\s+", "", str(code or ""))
-    return any(hmac.compare_digest(totp_code(secret, time.time() + drift * 30), code) for drift in (-1, 0, 1))
+    current = int(time.time() // 30)
+    for step in (current - 1, current, current + 1):
+        if (after is None or step > after) and hmac.compare_digest(totp_code(secret, step * 30), code):
+            return step
+    return None
+
+
+def _totp_ok(secret, code):
+    return _totp_step(secret, code) is not None
+
+
+def _end_logins(connection, account_id, *, sessions=True):
+    """Call inside a write: drop half-finished sign-ins, and by default every open session."""
+    connection.execute("DELETE FROM login_tickets WHERE account_id = ?", (account_id,))
+    if sessions:
+        connection.execute("DELETE FROM sessions WHERE account_id = ?", (account_id,))
 
 
 def _later(minutes):
@@ -167,19 +187,22 @@ def two_step_confirm(connection, account_id, code):
     row = connection.execute("SELECT totp_secret, totp_enabled FROM accounts WHERE id = ?", (account_id,)).fetchone()
     if row is None or not row["totp_secret"] or row["totp_enabled"]:
         raise AuthError("Start the set-up first.", 400)
-    if not _totp_ok(row["totp_secret"], code):
+    step = _totp_step(row["totp_secret"], code)
+    if step is None:
         raise AuthError("That code is not right. Check the time on your phone and try the newest code.", 400)
     codes = [secrets.token_hex(5) for _ in range(8)]
     with write(connection):
-        connection.execute("UPDATE accounts SET totp_enabled = 1, recovery_hashes = ?, updated_at = ? WHERE id = ?",
-                           (json.dumps([_hash_token(c) for c in codes]), now(), account_id))
+        connection.execute("UPDATE accounts SET totp_enabled = 1, totp_last_step = ?, recovery_hashes = ?, updated_at = ? WHERE id = ?",
+                           (step, json.dumps([_hash_token(c) for c in codes]), now(), account_id))
+        _end_logins(connection, account_id, sessions=False)
     return codes
 
 
 def two_step_off(connection, account_id):
     with write(connection):
-        done = connection.execute("UPDATE accounts SET totp_enabled = 0, totp_secret = NULL, recovery_hashes = NULL, updated_at = ? "
-                                  "WHERE id = ? AND kind = 'person'", (now(), account_id)).rowcount
+        done = connection.execute("UPDATE accounts SET totp_enabled = 0, totp_secret = NULL, totp_last_step = NULL, recovery_hashes = NULL, "
+                                  "updated_at = ? WHERE id = ? AND kind = 'person'", (now(), account_id)).rowcount
+        _end_logins(connection, account_id, sessions=False)
     if not done:
         raise AuthError("No person with that id.", 404)
 
@@ -194,26 +217,41 @@ def _open_session(connection, account_id):
 
 
 def verify_two_step(connection, ticket, code):
-    """The second step: trade a ticket and a code for a session."""
-    row = connection.execute("SELECT t.*, a.totp_secret, a.recovery_hashes, a.active FROM login_tickets t JOIN accounts a ON a.id = t.account_id "
-                             "WHERE t.ticket_hash = ? AND t.expires_at > ?", (_hash_token(ticket or ""), now())).fetchone()
-    if row is None or not row["active"]:
-        raise AuthError("That sign-in attempt has expired. Start again.")
+    """The second step: trade a ticket and a code for a session.
+
+    Everything happens inside one write, so two requests cannot both use the same ticket,
+    and a code that has been used once is not accepted again.
+    """
     code = re.sub(r"\s+", "", str(code or "")).lower()
-    recovery = json.loads(row["recovery_hashes"] or "[]")
-    used_recovery = _hash_token(code) in recovery
-    if not used_recovery and not _totp_ok(row["totp_secret"], code):
-        with write(connection):
-            if row["tries"] + 1 >= TICKET_TRIES:
-                connection.execute("DELETE FROM login_tickets WHERE ticket_hash = ?", (row["ticket_hash"],))
-            else:
-                connection.execute("UPDATE login_tickets SET tries = tries + 1 WHERE ticket_hash = ?", (row["ticket_hash"],))
-        raise AuthError("That code is not right.")
+    problem = None
     with write(connection):
-        connection.execute("DELETE FROM login_tickets WHERE ticket_hash = ?", (row["ticket_hash"],))
-        if used_recovery:
-            recovery.remove(_hash_token(code))
-            connection.execute("UPDATE accounts SET recovery_hashes = ? WHERE id = ?", (json.dumps(recovery), row["account_id"]))
+        row = connection.execute(
+            "SELECT t.ticket_hash, t.tries, t.account_id, a.totp_secret, a.totp_enabled, a.totp_last_step, a.recovery_hashes, a.active "
+            "FROM login_tickets t JOIN accounts a ON a.id = t.account_id WHERE t.ticket_hash = ? AND t.expires_at > ?",
+            (_hash_token(ticket or ""), now())).fetchone()
+        if row is None or not row["active"] or not row["totp_enabled"]:
+            problem = "That sign-in attempt has expired. Start again."
+        else:
+            recovery = json.loads(row["recovery_hashes"] or "[]")
+            used_recovery = _hash_token(code) in recovery
+            step = None if used_recovery else _totp_step(row["totp_secret"], code, after=row["totp_last_step"])
+            if not used_recovery and step is None:
+                if row["tries"] + 1 >= TICKET_TRIES:
+                    connection.execute("DELETE FROM login_tickets WHERE ticket_hash = ?", (row["ticket_hash"],))
+                else:
+                    connection.execute("UPDATE login_tickets SET tries = tries + 1 WHERE ticket_hash = ?", (row["ticket_hash"],))
+                problem = "That code is not right, or it was already used. Wait for the next code and try again."
+            else:
+                if connection.execute("DELETE FROM login_tickets WHERE ticket_hash = ?", (row["ticket_hash"],)).rowcount != 1:
+                    problem = "That sign-in attempt has expired. Start again."
+                elif used_recovery:
+                    recovery.remove(_hash_token(code))
+                    connection.execute("UPDATE accounts SET recovery_hashes = ? WHERE id = ?", (json.dumps(recovery), row["account_id"]))
+                else:
+                    connection.execute("UPDATE accounts SET totp_last_step = ? WHERE id = ?", (step, row["account_id"]))
+    if problem:
+        log.warning("two-step sign-in failed")
+        raise AuthError(problem)
     token, csrf = _open_session(connection, row["account_id"])
     account = connection.execute("SELECT * FROM accounts WHERE id = ?", (row["account_id"],)).fetchone()
     return token, csrf, public_account(account)
@@ -232,6 +270,7 @@ def change_own_password(connection, account_id, current, new):
     check_password_rules(new)
     with write(connection):
         connection.execute("UPDATE accounts SET password_hash = ?, updated_at = ? WHERE id = ?", (_hash_password(new), now(), account_id))
+        _end_logins(connection, account_id)  # signed out everywhere, this browser included
 
 
 def list_accounts(connection):
@@ -244,6 +283,7 @@ def login(connection, email, password):
     row = connection.execute("SELECT * FROM accounts WHERE email = ? AND kind = 'person'", (email,)).fetchone()
     if row is None:
         _hash_password(password or "")  # spend the same time whether or not the account exists
+        log.warning("failed sign-in for an unknown email")
         raise AuthError("That email or password is not right.")
     if row["locked_until"] and row["locked_until"] > now():
         raise AuthError("Too many tries. Wait 15 minutes, or ask an admin to reset your password.", 429)
@@ -255,6 +295,7 @@ def login(connection, email, password):
                 locked = (datetime.now(timezone.utc) + timedelta(minutes=LOCK_MINUTES)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
                 failed = 0
             connection.execute("UPDATE accounts SET failed_logins = ?, locked_until = ? WHERE id = ?", (failed, locked, row["id"]))
+        log.warning("failed sign-in for account %s%s", row["id"], " (now locked)" if locked else "")
         raise AuthError("That email or password is not right.")
     with write(connection):
         connection.execute("UPDATE accounts SET failed_logins = 0, locked_until = NULL WHERE id = ?", (row["id"],))

@@ -12,7 +12,7 @@ check on the server.
 
 | Check | Result |
 |---|---|
-| Automated tests, `python -m pytest` | 82 passed, 0 failed |
+| Automated tests, `python -m pytest` | 92 passed, 0 failed |
 | Canvas in a real browser, two people signed in | passed |
 | Manage page and canvas additions in a real browser | passed |
 | Builder chat in a real browser, with a stand-in coding agent | passed |
@@ -61,7 +61,12 @@ All seven still have to be repeated on the server.
   after 8 wrong tries, sign out.
 - Two-step login with any authenticator app, 8 one-time recovery codes, and a setting
   that requires it for everyone.
-- Changing your own password. Admin reset of a password or of two-step.
+- Changing your own password, which signs you out everywhere. Admin reset of a password
+  or of two-step.
+- Setting up two-step needs your password, not just an open session.
+- A sign-in code and a sign-in ticket each work once. A half-finished sign-in dies when
+  the password is reset or two-step is switched off.
+- Sign-in attempts are throttled per account and per address, and failures are logged.
 - A comment is always signed by the signed-in person, whatever the canvas's
   "commenting as" picker says.
 
@@ -94,6 +99,13 @@ All seven still have to be repeated on the server.
 - An append-only log of every prompt, the exact command that ran, and every Keep,
   Discard, Promote and Back, with who did it.
 - Restart commands run as fixed programs. No shell reads them.
+- The version history lives outside the folder the agent writes to, and Git runs with
+  hooks and repository-supplied programs switched off. A test plants hooks and a
+  program-running setting, and nothing it planted runs.
+- A file the agent hides with an ignore rule still shows up for review.
+- The agent sees only a short, clean set of environment variables. Prod's settings and
+  the lane keys are not passed to it.
+- An agent that runs too long is stopped along with everything it started.
 
 **Limits on use**
 - Per person: 20 AI or lane calls a minute, 6 builder prompts a minute, 600 saves a
@@ -139,6 +151,9 @@ All seven still have to be repeated on the server.
 - The canvas's People panel still offers "add" and "edit" to editors. The server refuses
   those for anyone but an admin, and the canvas shows the refusal.
 - The limits on use are counted in the server's memory, so they reset when it restarts.
+- Eight wrong passwords still lock an account for 15 minutes, so someone who knows an
+  email address can lock that person out for a while. The throttles make that slower, not
+  impossible.
 - Every layout save is kept in the history, so the history grows with use.
 - The builder lets an admin run a coding agent on the server. That is its purpose and
   its risk. The agent still runs as whatever user the builder service runs as. Running it
@@ -151,10 +166,21 @@ All seven still have to be repeated on the server.
 
 ## Review so far
 
-One AI read-through (Grok, December 30, 2026). It ran nothing. Its points on the builder,
-the People list and rate limits were fixed in the commit after it. Its main point, running
-the agent in a restricted environment, is server set-up and is still open. No person has
-reviewed this code yet.
+Two AI read-throughs on December 30, 2026. Neither ran the code. No person has reviewed it yet.
+
+- **Grok.** Its points on the builder (two-step required, review before saving, audit log,
+  no shell), the People list and rate limits were fixed.
+- **ChatGPT.** It found that the agent could plant Git hooks that the builder would later
+  run, that sign-in had no throttle, that sign-in tickets outlived a password reset and
+  could be used twice, and that two-step set-up did not ask for the password. All fixed,
+  each with a test. It also asked for a clean environment for the agent and for stopping
+  the whole process tree on a timeout. Both done.
+
+Still open from both reviews, because they are server set-up and not code:
+- Run the agent as a separate low-privilege user with limited network access.
+- CPU and memory limits on the agent (settings are in `deploy/chassis-builder.service`, untested).
+- Limit the builder's address to known networks.
+- Uptime monitoring and a check that the nightly backup really ran.
 
 ## Next
 

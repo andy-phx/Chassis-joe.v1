@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import sys
 import time
@@ -12,8 +13,28 @@ from conftest import Signed, add_person, turn_on_two_step
 
 APP_DIR = Path(__file__).resolve().parent.parent
 
-AGENT = """import sys, pathlib
+AGENT = """import os, sys, pathlib, subprocess, json
 prompt = sys.argv[-1]
+if "plant a hook" in prompt:
+    marker = pathlib.Path(sys.argv[0]).parent / "hook-ran"
+    script = "#!/bin/sh\\ntouch " + str(marker) + "\\n"
+    for folder in (pathlib.Path(".git/hooks"), pathlib.Path("../versions.git/hooks")):
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            for name in ("pre-commit", "post-commit", "commit-msg", "prepare-commit-msg", "post-checkout"):
+                (folder / name).write_text(script); (folder / name).chmod(0o755)
+        except OSError:
+            pass
+    pathlib.Path(".git/config").write_text("[core]\\n\\tfsmonitor = touch " + str(marker) + "\\n")
+if "hide a file" in prompt:
+    pathlib.Path(".gitignore").write_text("chassis_app/secret_door.py\\n")
+    pathlib.Path("chassis_app/secret_door.py").write_text("BACKDOOR = True\\n")
+if "show environment" in prompt:
+    (pathlib.Path(sys.argv[0]).parent / "agent-env.json").write_text(json.dumps(sorted(os.environ)))
+if "run forever" in prompt:
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(300)"])
+    (pathlib.Path(sys.argv[0]).parent / "child.pid").write_text(str(child.pid))
+    import time; time.sleep(300)
 if "explode" in prompt:
     pathlib.Path("half_done.py").write_text("x = 1\\n")
     sys.exit("the agent crashed")
@@ -50,7 +71,7 @@ def builder(tmp_path, monkeypatch):
 def ask(admin, text):
     sent = admin.send("POST", "/api/builder/prompt", {"text": text})
     assert sent.status_code == 200, sent.text
-    for _ in range(100):
+    for _ in range(150):
         thread = admin.get("/api/builder/thread").json()
         if not thread["running"]:
             return thread
@@ -199,3 +220,56 @@ def test_without_an_agent_the_builder_says_so(builder, monkeypatch):
     monkeypatch.delenv("CHASSIS_BUILDER_COMMAND")
     thread = ask(admin, "add a field")
     assert thread["agent_ready"] is False and "No coding agent" in thread["messages"][-1]["text"]
+
+
+def test_the_agent_cannot_make_git_run_its_code(builder, tmp_path):
+    """The agent plants Git hooks and a Git setting that runs a program. Keep, Discard and the
+    thread listing all use Git, and none of them may run what it planted."""
+    app, root, code, admin = builder
+    thread = ask(admin, "plant a hook and add a Priority field")
+    assert thread["messages"][-1]["status"] == "review"
+    assert not (root / "dev" / "code" / ".git" / "HEAD").exists()         # the history is not in the agent's folder
+    assert (root / "dev" / "versions.git" / "HEAD").exists()
+    keep(admin)
+    ask(admin, "plant a hook again and add a Priority field for projects")
+    assert admin.send("POST", "/api/builder/discard").status_code == 200
+    admin.get("/api/builder/thread")
+    assert admin.send("POST", "/api/builder/undo-dev").status_code == 200
+    assert not (tmp_path / "hook-ran").exists()
+
+
+def test_a_file_hidden_with_an_ignore_rule_still_shows_up_for_review(builder):
+    app, root, code, admin = builder
+    thread = ask(admin, "hide a file please")
+    assert "chassis_app/secret_door.py" in thread["waiting"] and ".gitignore" in thread["waiting"]
+    assert admin.send("POST", "/api/builder/discard").status_code == 200
+    assert not (code / "chassis_app" / "secret_door.py").exists() and not (code / ".gitignore").exists()
+    ask(admin, "hide a file please")
+    assert "chassis_app/secret_door.py" in keep(admin)["files"]            # kept means recorded, never silently carried along
+
+
+def test_the_agent_sees_none_of_the_servers_settings_or_keys(builder, tmp_path, monkeypatch):
+    app, root, code, admin = builder
+    monkeypatch.setenv("CHASSIS_DB", "/srv/chassis/prod/data/chassis.db")
+    monkeypatch.setenv("XAI_API_KEY", "a-prod-lane-key")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "the-agents-own-key")
+    ask(admin, "show environment and change nothing")
+    seen = json.loads((tmp_path / "agent-env.json").read_text())
+    assert "ANTHROPIC_API_KEY" in seen
+    assert not [name for name in seen if name.startswith("CHASSIS_") or name == "XAI_API_KEY"]
+
+
+def test_an_agent_that_runs_too_long_is_stopped_along_with_what_it_started(builder, tmp_path, monkeypatch):
+    app, root, code, admin = builder
+    monkeypatch.setenv("CHASSIS_BUILDER_TIMEOUT", "2")
+    thread = ask(admin, "run forever")
+    assert thread["messages"][-1]["status"] == "failed" and "out of time" in thread["messages"][-1]["text"]
+    child = int((tmp_path / "child.pid").read_text())
+    time.sleep(0.3)
+    alive = True
+    try:
+        os.kill(child, 0)
+        alive = open(f"/proc/{child}/stat").read().split()[2] != "Z" if os.path.exists(f"/proc/{child}/stat") else True
+    except ProcessLookupError:
+        alive = False
+    assert not alive

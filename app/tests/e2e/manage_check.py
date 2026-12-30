@@ -115,7 +115,7 @@ def main():
                 admin.screenshot(path=os.path.join(shots, "manage-people.png"), full_page=True)
 
             # 2. Two-step login: set it up, then it is needed at the next sign-in.
-            editor.goto(BASE + "/manage#security"); editor.click("#two-step-start")
+            editor.goto(BASE + "/manage#security"); editor.fill("#two-step-password", PW); editor.click("#two-step-start")
             editor.wait_for_selector("#two-step-secret")
             secret = editor.inner_text("#two-step-secret")
             results["qr_code_drawn"] = editor.locator(".qr svg").count() == 1
@@ -130,7 +130,7 @@ def main():
             bare.wait_for_selector("#code", state="visible")
             bare.goto(BASE + "/")
             results["password_alone_is_not_enough"] = bare.url.endswith("/login")
-            editor = sign_in(browser, "eden@example.test", PW, problems, code=lambda: auth.totp_code(secret))
+            editor = sign_in(browser, "eden@example.test", PW, problems, code=lambda: auth.totp_code(secret, at=time.time() + 30))  # a code works once
             results["signed_in_with_code"] = True
 
             # 3. Archive from the canvas, restore from Manage.

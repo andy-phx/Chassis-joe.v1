@@ -85,7 +85,7 @@ def main():
             page.goto(base + "/")
             page.fill("#email", "avery@example.test"); page.fill("#password", PW); page.click("#go")
             page.wait_for_selector("#code", state="visible")
-            page.fill("#code", auth.totp_code(secret)); page.click("#go")
+            page.fill("#code", auth.totp_code(secret, at=time.time() + 30)); page.click("#go")   # a code works once
             page.wait_for_url(base + "/")
             page.wait_for_selector("#send:not([disabled])")
             page.fill("#prompt-text", "Add a Priority field to task cards, with High, Medium and Low.")

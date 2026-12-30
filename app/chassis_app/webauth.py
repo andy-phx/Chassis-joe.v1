@@ -124,9 +124,16 @@ def install(app, connection, web_dir, *, extra_session=None):
         response.set_cookie(COOKIE, token, max_age=auth.SESSION_DAYS * 86400, httponly=True, samesite="lax", secure=secure_cookie, path="/")
         return response
 
+    def throttle_sign_in(request, email=None):
+        """Slow down guessing: per address the request came from, and per account whatever the address."""
+        limiter.check("login_ip", request.client.host if request.client else "unknown", 20)
+        if email:
+            limiter.check("login_email", str(email).strip().lower()[:200], 10)
+
     @app.post("/api/login")
     async def login(request: Request):
         data = await body(request)
+        throttle_sign_in(request, data.get("email"))
         token, csrf, who = auth.login(connection, data.get("email"), data.get("password"))
         if token is None:
             return JSONResponse(who)  # the password was right; a code is needed next
@@ -135,6 +142,7 @@ def install(app, connection, web_dir, *, extra_session=None):
     @app.post("/api/login/verify")
     async def login_verify(request: Request):
         data = await body(request)
+        throttle_sign_in(request)
         token, csrf, who = auth.verify_two_step(connection, data.get("ticket"), data.get("code"))
         return with_cookie(token, {"account": who, "csrf": csrf})
 
@@ -164,7 +172,8 @@ def install(app, connection, web_dir, *, extra_session=None):
         return {"ok": True}
 
     @app.post("/api/me/two-step/start")
-    def two_step_start(who=Depends(signed_in_person)):
+    async def two_step_start(request: Request, who=Depends(signed_in_person)):
+        auth.verify_password(connection, who["id"], (await body(request)).get("password"))  # a session alone is not enough
         secret, link = auth.two_step_start(connection, who["id"])
         return {"secret": secret, "link": link, "qr_svg": segno.make(link, error="m").svg_inline(scale=5, border=2)}
 

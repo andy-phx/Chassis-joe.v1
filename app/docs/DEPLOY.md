@@ -95,7 +95,8 @@ cannot break the builder. Only admins can sign in to it.
   script. Check the real agent's flags before relying on the example.
 - The chassis user needs permission to run the two restart commands, and write access to
   `/srv/chassis/dev/code` and `/srv/chassis/prod`.
-- The dev folder keeps its own versions in Git. The first prompt records the starting point.
+- The dev folder's version history is kept in `/srv/chassis/dev/versions.git`, outside the
+  folder the agent writes to. The first prompt records the starting point.
 - Only admins with two-step login get in. Every prompt and button press goes to
   `/srv/chassis/builder-audit.log`. Make that file append-only (`chattr +a`) and include it
   in the off-server backup.
@@ -110,11 +111,15 @@ the builder service, which can write to all of `/srv/chassis`. Before real use:
 
 1. Create a second user, `chassis-agent`, that can write to `/srv/chassis/dev/code` and
    nothing else under `/srv/chassis`. It must not be able to read `/etc/chassis`, prod's
-   data or the backups.
+   data or the backups, and it must not be able to write to `/srv/chassis/dev/versions.git`.
+   The builder already runs Git with hooks off and ignores any `.git` the agent creates,
+   but the history folder should still be out of its reach.
 2. Set `CHASSIS_BUILDER_COMMAND` to start the agent as that user, for example through a
    sudoers rule that lets the chassis user run only that one command as `chassis-agent`.
    The agent's own key goes in that user's environment, not in builder.env.
 3. Limit what that user can reach on the network to the AI service it needs.
+   The builder passes the agent only PATH, a home folder, the language, and the variables
+   named in `CHASSIS_BUILDER_PASS_ENV` (default `ANTHROPIC_API_KEY`).
 4. In Caddy, limit the builder's name to your own addresses.
 5. Then repeat `tests/e2e/builder_check.py`'s steps by hand on the server.
 
@@ -124,6 +129,12 @@ the builder service, which can write to all of `/srv/chassis`. Before real use:
   able to run against the newer database.
 - Python packages are shared by all releases. Adding one is safe. Upgrading or removing
   one needs a check that the previous release still runs.
+
+## Monitoring
+
+- An uptime check from outside the server on `/healthz` for prod and the builder.
+- An alert if the newest file in the nightly backup folder is more than a day old.
+- Failed sign-ins are written to the service log as `chassis.auth` warnings. Review them monthly.
 
 ## Before real people log in
 

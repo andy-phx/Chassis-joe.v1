@@ -47,8 +47,10 @@
       }
     } else {
       box.appendChild(h('p', { text: state.session.must_set_up_two_step ? 'Two-step login is required here. Set it up to open the canvas.' : 'Add a second step: a 6-digit code from an authenticator app on your phone.' }));
+      var setupPw = h('input', { type: 'password', id: 'two-step-password', autocomplete: 'current-password' });
+      box.appendChild(field('Your password', setupPw));
       box.appendChild(h('button', { id: 'two-step-start', on: { click: function () { guard(async function () {
-        var start = await api('POST', '/api/me/two-step/start');
+        var start = await api('POST', '/api/me/two-step/start', { password: setupPw.value });
         var qr = h('div', { class: 'qr' }); qr.innerHTML = start.qr_svg;
         var code = h('input', { id: 'two-step-code', inputmode: 'numeric', autocomplete: 'one-time-code' });
         box.replaceChildren(h('p', { text: 'Scan this with your authenticator app, or type the key in by hand.' }), qr,
@@ -67,7 +69,8 @@
     var current = h('input', { type: 'password', id: 'pw-current', autocomplete: 'current-password' }), fresh = h('input', { type: 'password', id: 'pw-new', autocomplete: 'new-password' });
     view.appendChild(h('div', { class: 'row' }, field('Current password', current), field('New password (12 or more characters)', fresh),
       h('button', { id: 'pw-save', on: { click: function () { guard(async function () {
-        await api('POST', '/api/me/password', { current: current.value, new: fresh.value }); current.value = fresh.value = ''; say('Password changed.', true); }); } } }, 'Change')));
+        await api('POST', '/api/me/password', { current: current.value, new: fresh.value }); location.assign('/login?next=/manage'); }); } } }, 'Change')));
+    view.appendChild(h('p', { class: 'muted', text: 'Changing your password signs you out everywhere, including here.' }));
   }
 
   // ---- Archive ----

@@ -145,7 +145,7 @@ def connect(path: Path | str | None = None) -> Connections:
 
 # Columns added after the first version. Additions only, so an older release still runs.
 ADDED_COLUMNS = {
-    "accounts": {"totp_secret": "TEXT", "totp_enabled": "INTEGER NOT NULL DEFAULT 0", "recovery_hashes": "TEXT"},
+    "accounts": {"totp_secret": "TEXT", "totp_enabled": "INTEGER NOT NULL DEFAULT 0", "recovery_hashes": "TEXT", "totp_last_step": "INTEGER"},
 }
 
 

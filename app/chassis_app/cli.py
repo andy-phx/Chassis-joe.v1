@@ -121,10 +121,10 @@ def main(argv=None):
             print(json.dumps(release.status(args.root), indent=2))
         elif args.command == "serve":
             import uvicorn
-            uvicorn.run("chassis_app.api:app_from_env", factory=True, host=args.host, port=args.port)
+            uvicorn.run("chassis_app.api:app_from_env", factory=True, host=args.host, port=args.port, proxy_headers=True, forwarded_allow_ips="127.0.0.1")
         elif args.command == "serve-builder":
             import uvicorn
-            uvicorn.run("chassis_app.builder:app_from_env", factory=True, host=args.host, port=args.port)
+            uvicorn.run("chassis_app.builder:app_from_env", factory=True, host=args.host, port=args.port, proxy_headers=True, forwarded_allow_ips="127.0.0.1")
     except (auth.AuthError, ValueError, release.ReleaseError, RuntimeError) as exc:
         sys.exit(str(exc))
 
