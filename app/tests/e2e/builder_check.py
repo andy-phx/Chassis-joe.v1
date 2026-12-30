@@ -1,0 +1,117 @@
+"""Drive the builder chat in a real browser: prompt a change, promote it, press back.
+
+    python tests/e2e/builder_check.py [shots_dir]
+
+A stand-in coding agent is used (a small script that edits a file), because the real one
+needs a key and a server. Prod runs as a real server throughout, and the check confirms
+which version it is serving after each button.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import httpx
+from playwright.sync_api import sync_playwright
+
+APP = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(APP))
+from chassis_app import auth, db, release, store  # noqa: E402
+from chassis_app.api import ensure_person_card  # noqa: E402
+
+PROD_PORT, BUILDER_PORT = 8861, 8862
+PW = "builder-check-password-1"
+CHROME = os.environ.get("CHROME", "/usr/bin/google-chrome")
+AGENT = '''import sys, pathlib
+pathlib.Path("chassis_app/priority.py").write_text("FIELD = 'priority'\\n")
+print("Added a Priority field to task cards. Changed chassis_app/priority.py.")
+'''
+
+
+def wait_until(check, seconds=15):
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        try:
+            if check():
+                return True
+        except Exception:
+            pass
+        time.sleep(0.2)
+    return False
+
+
+def serving():
+    return httpx.get(f"http://127.0.0.1:{PROD_PORT}/healthz", trust_env=False, timeout=2).json()
+
+
+def main():
+    shots = sys.argv[1] if len(sys.argv) > 1 else None
+    root = Path(tempfile.mkdtemp(prefix="chassis-builder-"))
+    code = root / "dev" / "code"
+    shutil.copytree(APP / "chassis_app", code / "chassis_app", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(APP / "web" / "dist", code / "web" / "dist")
+    agent = root / "agent.py"; agent.write_text(AGENT)
+    pid = root / "prod.pid"
+    start = (f"cd {root}/prod/current && CHASSIS_DB={root}/prod/data/chassis.db CHASSIS_INSECURE_COOKIE=1 "
+             f"nohup {sys.executable} -m chassis_app.cli serve --port {PROD_PORT} > {root}/prod.log 2>&1 & echo $! > {pid}")
+    restart = f"if [ -f {pid} ]; then kill $(cat {pid}) 2>/dev/null; sleep 0.3; fi; {start}"
+    first = release.promote(root, restart_command=restart)
+    connection = db.connect(root / "prod" / "data" / "chassis.db"); db.init(connection)
+    ensure_person_card(connection, auth.create_person(connection, name="Avery Admin", email="avery@example.test", role="admin", password=PW),
+                       name="Avery Admin", email="avery@example.test", role_label="Member")
+    for n in range(1, 4):
+        store.put(connection, "records", f"venture-{n}", {"type": "venture", "title": f"Fictional venture {n}"}, store.SYSTEM)
+    env = dict(os.environ, CHASSIS_DB=str(root / "prod" / "data" / "chassis.db"), CHASSIS_INSECURE_COOKIE="1", CHASSIS_ROOT=str(root),
+               CHASSIS_BUILDER_COMMAND=f"{sys.executable} {agent}", CHASSIS_PROD_RESTART=restart, PYTHONPATH=str(root / "prod" / "current"))
+    builder = subprocess.Popen([sys.executable, "-m", "chassis_app.cli", "serve-builder", "--port", str(BUILDER_PORT)],
+                               cwd=root / "prod" / "current", env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    results, problems = {}, []
+    base = f"http://127.0.0.1:{BUILDER_PORT}"
+    try:
+        assert wait_until(lambda: httpx.get(base + "/healthz", trust_env=False).status_code == 200)
+        assert wait_until(lambda: serving()["release"] == first["release"])
+        with sync_playwright() as play:
+            browser = play.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
+            page = browser.new_context(viewport={"width": 1200, "height": 900}).new_page()
+            page.on("pageerror", lambda error: problems.append(f"script error: {error}"))
+            page.goto(base + "/")
+            page.fill("#email", "avery@example.test"); page.fill("#password", PW); page.click("#go")
+            page.wait_for_url(base + "/")
+            page.wait_for_selector("#send:not([disabled])")
+            page.fill("#prompt-text", "Add a Priority field to task cards, with High, Medium and Low.")
+            page.click("#send")
+            results["builder_replied"] = wait_until(lambda: page.locator('.msg.builder[data-status="done"]').count() == 1)
+            results["reply_names_the_changed_file"] = "chassis_app/priority.py" in page.inner_text("#thread")
+            results["dev_changed"] = (code / "chassis_app" / "priority.py").exists()
+            results["prod_not_changed_yet"] = serving()["release"] == first["release"] and not (root / "prod" / "current" / "chassis_app" / "priority.py").exists()
+            page.click("#promote")
+            results["promote_switches_prod"] = wait_until(lambda: serving()["release"] != first["release"] and serving()["cards"] == 3, 25)
+            promoted = serving()["release"]
+            results["prod_has_the_change"] = (root / "prod" / "current" / "chassis_app" / "priority.py").exists()
+            if shots:
+                page.screenshot(path=os.path.join(shots, "builder.png"), full_page=True)
+            page.click("#back")
+            results["back_returns_prod"] = wait_until(lambda: serving()["release"] == first["release"] and serving()["cards"] == 3, 25)
+            results["prod_no_longer_has_the_change"] = not (root / "prod" / "current" / "chassis_app" / "priority.py").exists()
+            results["builder_still_up_after_both"] = httpx.get(base + "/healthz", trust_env=False).status_code == 200 and promoted != first["release"]
+            page.click("#undo-dev")
+            results["take_back_in_dev"] = wait_until(lambda: not (code / "chassis_app" / "priority.py").exists())
+            browser.close()
+    finally:
+        builder.terminate()
+        try:
+            os.kill(int(pid.read_text().strip()), 15)
+        except Exception:
+            pass
+        shutil.rmtree(root, ignore_errors=True)
+    results["page_problems"] = problems
+    print(json.dumps(results, indent=2))
+    sys.exit(0 if not problems and all(v for k, v in results.items() if k != "page_problems") else 1)
+
+
+if __name__ == "__main__":
+    main()

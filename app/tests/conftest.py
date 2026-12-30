@@ -37,6 +37,8 @@ def web(tmp_path):
     (folder / "static").mkdir(parents=True)
     (folder / "index.html").write_text("<!doctype html><title>Chassis</title>")
     (folder / "login.html").write_text("<!doctype html><title>Sign in</title>")
+    (folder / "manage.html").write_text("<!doctype html><title>Manage</title>")
+    (folder / "builder.html").write_text("<!doctype html><title>Builder</title>")
     return folder
 
 

@@ -9,3 +9,9 @@ chassis-dev.example.com {
 	encode gzip
 	reverse_proxy 127.0.0.1:8801
 }
+
+# The builder chat. Admins only. Consider limiting it to your own addresses as well.
+chassis-builder.example.com {
+	encode gzip
+	reverse_proxy 127.0.0.1:8802
+}

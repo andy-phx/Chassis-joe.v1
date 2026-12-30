@@ -2,8 +2,11 @@
 import base64
 import hashlib
 import hmac
+import json
 import re
 import secrets
+import struct
+import time
 from datetime import datetime, timedelta, timezone
 
 from chassis_app.db import now, write
@@ -121,7 +124,114 @@ def set_role(connection, account_id, role):
 
 def public_account(row):
     return {"id": row["id"], "kind": row["kind"], "role": row["role"], "name": row["name"], "email": row["email"],
-            "person_id": row["person_id"], "active": bool(row["active"])}
+            "person_id": row["person_id"], "active": bool(row["active"]), "two_step": bool(row["totp_enabled"])}
+
+
+# ---- two-step login: a six-digit code from an authenticator app (the standard TOTP scheme) ----
+TICKET_MINUTES = 5
+TICKET_TRIES = 6
+
+
+def totp_code(secret, at=None, step=30):
+    key = base64.b32decode(secret.upper() + "=" * (-len(secret) % 8))
+    counter = struct.pack(">Q", int((time.time() if at is None else at) // step))
+    digest = hmac.new(key, counter, hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    return f"{(struct.unpack('>I', digest[offset:offset + 4])[0] & 0x7FFFFFFF) % 1_000_000:06d}"
+
+
+def _totp_ok(secret, code):
+    code = re.sub(r"\s+", "", str(code or ""))
+    return any(hmac.compare_digest(totp_code(secret, time.time() + drift * 30), code) for drift in (-1, 0, 1))
+
+
+def _later(minutes):
+    return (datetime.now(timezone.utc) + timedelta(minutes=minutes)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def two_step_start(connection, account_id):
+    """Make a new secret for the authenticator app. It only takes effect once a code is confirmed."""
+    secret = base64.b32encode(secrets.token_bytes(20)).decode().rstrip("=")
+    with write(connection):
+        row = connection.execute("SELECT email, totp_enabled FROM accounts WHERE id = ? AND kind = 'person'", (account_id,)).fetchone()
+        if row is None:
+            raise AuthError("No person with that id.", 404)
+        if row["totp_enabled"]:
+            raise AuthError("Two-step login is already on. Switch it off first to set it up again.", 409)
+        connection.execute("UPDATE accounts SET totp_secret = ?, updated_at = ? WHERE id = ?", (secret, now(), account_id))
+    return secret, f"otpauth://totp/Chassis:{row['email']}?secret={secret}&issuer=Chassis&digits=6&period=30"
+
+
+def two_step_confirm(connection, account_id, code):
+    """Switch two-step login on, and hand back one-time recovery codes."""
+    row = connection.execute("SELECT totp_secret, totp_enabled FROM accounts WHERE id = ?", (account_id,)).fetchone()
+    if row is None or not row["totp_secret"] or row["totp_enabled"]:
+        raise AuthError("Start the set-up first.", 400)
+    if not _totp_ok(row["totp_secret"], code):
+        raise AuthError("That code is not right. Check the time on your phone and try the newest code.", 400)
+    codes = [secrets.token_hex(5) for _ in range(8)]
+    with write(connection):
+        connection.execute("UPDATE accounts SET totp_enabled = 1, recovery_hashes = ?, updated_at = ? WHERE id = ?",
+                           (json.dumps([_hash_token(c) for c in codes]), now(), account_id))
+    return codes
+
+
+def two_step_off(connection, account_id):
+    with write(connection):
+        done = connection.execute("UPDATE accounts SET totp_enabled = 0, totp_secret = NULL, recovery_hashes = NULL, updated_at = ? "
+                                  "WHERE id = ? AND kind = 'person'", (now(), account_id)).rowcount
+    if not done:
+        raise AuthError("No person with that id.", 404)
+
+
+def _open_session(connection, account_id):
+    token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(24)
+    with write(connection):
+        connection.execute("DELETE FROM sessions WHERE expires_at < ?", (now(),))
+        connection.execute("INSERT INTO sessions (token_hash, account_id, csrf, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
+                           (_hash_token(token), account_id, csrf, now(), _later(SESSION_DAYS * 24 * 60)))
+    return token, csrf
+
+
+def verify_two_step(connection, ticket, code):
+    """The second step: trade a ticket and a code for a session."""
+    row = connection.execute("SELECT t.*, a.totp_secret, a.recovery_hashes, a.active FROM login_tickets t JOIN accounts a ON a.id = t.account_id "
+                             "WHERE t.ticket_hash = ? AND t.expires_at > ?", (_hash_token(ticket or ""), now())).fetchone()
+    if row is None or not row["active"]:
+        raise AuthError("That sign-in attempt has expired. Start again.")
+    code = re.sub(r"\s+", "", str(code or "")).lower()
+    recovery = json.loads(row["recovery_hashes"] or "[]")
+    used_recovery = _hash_token(code) in recovery
+    if not used_recovery and not _totp_ok(row["totp_secret"], code):
+        with write(connection):
+            if row["tries"] + 1 >= TICKET_TRIES:
+                connection.execute("DELETE FROM login_tickets WHERE ticket_hash = ?", (row["ticket_hash"],))
+            else:
+                connection.execute("UPDATE login_tickets SET tries = tries + 1 WHERE ticket_hash = ?", (row["ticket_hash"],))
+        raise AuthError("That code is not right.")
+    with write(connection):
+        connection.execute("DELETE FROM login_tickets WHERE ticket_hash = ?", (row["ticket_hash"],))
+        if used_recovery:
+            recovery.remove(_hash_token(code))
+            connection.execute("UPDATE accounts SET recovery_hashes = ? WHERE id = ?", (json.dumps(recovery), row["account_id"]))
+    token, csrf = _open_session(connection, row["account_id"])
+    account = connection.execute("SELECT * FROM accounts WHERE id = ?", (row["account_id"],)).fetchone()
+    return token, csrf, public_account(account)
+
+
+def verify_password(connection, account_id, password):
+    row = connection.execute("SELECT password_hash FROM accounts WHERE id = ? AND kind = 'person'", (account_id,)).fetchone()
+    if row is None or not _check_password(password or "", row["password_hash"]):
+        raise AuthError("Your password is not right.", 400)
+
+
+def change_own_password(connection, account_id, current, new):
+    row = connection.execute("SELECT password_hash FROM accounts WHERE id = ? AND kind = 'person'", (account_id,)).fetchone()
+    if row is None or not _check_password(current or "", row["password_hash"]):
+        raise AuthError("Your current password is not right.", 400)
+    check_password_rules(new)
+    with write(connection):
+        connection.execute("UPDATE accounts SET password_hash = ?, updated_at = ? WHERE id = ?", (_hash_password(new), now(), account_id))
 
 
 def list_accounts(connection):
@@ -146,13 +256,16 @@ def login(connection, email, password):
                 failed = 0
             connection.execute("UPDATE accounts SET failed_logins = ?, locked_until = ? WHERE id = ?", (failed, locked, row["id"]))
         raise AuthError("That email or password is not right.")
-    token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(24)
-    expires = (datetime.now(timezone.utc) + timedelta(days=SESSION_DAYS)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
     with write(connection):
         connection.execute("UPDATE accounts SET failed_logins = 0, locked_until = NULL WHERE id = ?", (row["id"],))
-        connection.execute("DELETE FROM sessions WHERE expires_at < ?", (now(),))
-        connection.execute("INSERT INTO sessions (token_hash, account_id, csrf, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
-                           (_hash_token(token), row["id"], csrf, now(), expires))
+    if row["totp_enabled"]:
+        ticket = secrets.token_urlsafe(32)
+        with write(connection):
+            connection.execute("DELETE FROM login_tickets WHERE expires_at < ? OR account_id = ?", (now(), row["id"]))
+            connection.execute("INSERT INTO login_tickets (ticket_hash, account_id, expires_at) VALUES (?, ?, ?)",
+                               (_hash_token(ticket), row["id"], _later(TICKET_MINUTES)))
+        return None, None, {"two_step": True, "ticket": ticket}
+    token, csrf = _open_session(connection, row["id"])
     return token, csrf, public_account(row)
 
 

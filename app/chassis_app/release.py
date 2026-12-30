@@ -91,6 +91,7 @@ def smoke_check(code_dir, data_file):
             "assert ok.status_code == 200, ok.text\n"
             "synced = client.get('/api/sync'); assert synced.status_code == 200, synced.text\n"
             "assert client.get('/login').status_code == 200\n"
+            "import chassis_app.builder, chassis_app.lanes  # the builder must still start after this change\n"
             "print(json.dumps({'cards': cards}))\n")
         env = dict(os.environ, PYTHONPATH=str(code_dir), CHASSIS_INSECURE_COOKIE="1")
         done = subprocess.run([sys.executable, "-c", script, str(copy)], cwd=code_dir, env=env, capture_output=True, text=True, timeout=120)
@@ -107,7 +108,11 @@ def promote(root, *, restart_command=None, note=""):
         raise ReleaseError(f"No dev code found at {dev_code}")
     (prod / "releases").mkdir(parents=True, exist_ok=True)
     (prod / "data").mkdir(parents=True, exist_ok=True)
-    release_id = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S") + f"-{int(time.time_ns() % 1000):03d}"
+    release_id = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
+    known = releases(root)
+    while known and release_id <= known[-1]:  # release names must sort in the order they were made
+        time.sleep(0.001)
+        release_id = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
     target = prod / "releases" / release_id
     shutil.copytree(dev_code, target, ignore=IGNORE, symlinks=True)
     data_file = prod / "data" / "chassis.db"

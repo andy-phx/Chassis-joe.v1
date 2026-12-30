@@ -69,6 +69,10 @@ def main(argv=None):
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8800)
 
+    builder = sub.add_parser("serve-builder", help="Run the builder chat. Start it from the prod release, with CHASSIS_ROOT set.")
+    builder.add_argument("--host", default="127.0.0.1")
+    builder.add_argument("--port", type=int, default=8802)
+
     args = parser.parse_args(argv)
     try:
         if args.command == "init":
@@ -118,6 +122,9 @@ def main(argv=None):
         elif args.command == "serve":
             import uvicorn
             uvicorn.run("chassis_app.api:app_from_env", factory=True, host=args.host, port=args.port)
+        elif args.command == "serve-builder":
+            import uvicorn
+            uvicorn.run("chassis_app.builder:app_from_env", factory=True, host=args.host, port=args.port)
     except (auth.AuthError, ValueError, release.ReleaseError, RuntimeError) as exc:
         sys.exit(str(exc))
 

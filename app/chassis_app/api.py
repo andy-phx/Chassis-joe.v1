@@ -1,26 +1,20 @@
-"""The web server: logins, the data API the canvas uses, admin and agent endpoints."""
+"""The web server: the data API the canvas uses, admin, agent and lane endpoints."""
 import os
 import re
 import secrets
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from chassis_app import ai, auth, db, store
+from chassis_app import ai, auth, db, lanes, store, webauth
+from chassis_app.webauth import COOKIE, ApiError, body
 
-COOKIE = "chassis_session"
 WEB_DIR = Path(__file__).resolve().parent.parent / "web" / "dist"
 RELEASE = Path(__file__).resolve().parent.parent.name  # in prod this is the release folder's name
-CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-       "font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'none'; "
-       "form-action 'self'; frame-ancestors 'none'")
-
-
-class ApiError(Exception):
-    def __init__(self, status, code, message, **details):
-        self.status, self.code, self.message, self.details = status, code, message, details
+SERVER_ONLY = {"runs", "builder_messages"}  # written by the server, never straight from a browser
+ADMIN_ONLY = {"settings"}
 
 
 def _slug(text):
@@ -48,101 +42,22 @@ def create_app(db_file=None, web_dir=None):
     web_dir = Path(web_dir or os.environ.get("CHASSIS_WEB_DIR") or WEB_DIR)
     connection = db.connect(db_file)
     db.init(connection)
-    secure_cookie = os.environ.get("CHASSIS_INSECURE_COOKIE") != "1"
     app = FastAPI(title="Chassis", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.connection = connection
+    app.state.lane_transport = None  # tests put a stand-in engine here
+    who_is = webauth.install(app, connection, web_dir, extra_session=lambda: {"ai": ai.configured()})
+    account, person, admin, agent = who_is.account, who_is.person, who_is.admin, who_is.agent
 
-    @app.exception_handler(ApiError)
-    async def api_error(_request, exc):
-        return JSONResponse({"error": {"code": exc.code, "message": exc.message, **exc.details}}, status_code=exc.status)
+    def may_write(collection, who):
+        if collection in SERVER_ONLY:
+            raise ApiError(403, "forbidden", "That is written by Chassis itself.")
+        if collection in ADMIN_ONLY and who["role"] != "admin":
+            raise ApiError(403, "forbidden", "Only an admin can change settings.")
 
-    @app.exception_handler(store.StoreError)
-    async def store_error(_request, exc):
-        return JSONResponse({"error": {"code": exc.code, "message": str(exc), **exc.details}}, status_code=exc.status)
-
-    @app.exception_handler(auth.AuthError)
-    async def auth_error(_request, exc):
-        return JSONResponse({"error": {"code": "auth", "message": str(exc)}}, status_code=exc.status)
-
-    @app.middleware("http")
-    async def headers(request, call_next):
-        response = await call_next(request)
-        response.headers["Content-Security-Policy"] = CSP
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Referrer-Policy"] = "no-referrer"
-        response.headers["X-Frame-Options"] = "DENY"
-        if request.url.path.startswith("/api/") or request.url.path in ("/", "/login"):
-            response.headers["Cache-Control"] = "private, no-store"
-        return response
-
-    def account(request: Request):
-        """Who is calling: a signed-in person (cookie) or an agent (key)."""
-        header = request.headers.get("authorization", "")
-        if header.lower().startswith("bearer "):
-            found = auth.from_agent_key(connection, header[7:].strip())
-            if found is None:
-                raise ApiError(401, "auth", "That agent key is not valid.")
-            return found
-        found = auth.from_session(connection, request.cookies.get(COOKIE))
-        if found is None:
-            raise ApiError(401, "auth", "Sign in to continue.")
-        who, csrf = found
-        if request.method not in ("GET", "HEAD") and not secrets.compare_digest(request.headers.get("x-chassis-csrf", ""), csrf):
-            raise ApiError(403, "csrf", "This request did not come from the Chassis page.")
-        return who
-
-    def person(who=Depends(account)):
-        if who["kind"] != "person":
-            raise ApiError(403, "forbidden", "Agents use the agent endpoints only.")
-        return who
-
-    def admin(who=Depends(person)):
-        if who["role"] != "admin":
-            raise ApiError(403, "forbidden", "Only an admin can do that.")
-        return who
-
-    def agent(who=Depends(account)):
-        if who["kind"] != "agent":
-            raise ApiError(403, "forbidden", "This endpoint is for agents.")
-        return who
-
-    async def body(request):
-        try:
-            data = await request.json()
-        except Exception:
-            raise ApiError(400, "invalid", "Send JSON.")
-        if not isinstance(data, dict):
-            raise ApiError(400, "invalid", "Send a JSON object.")
-        return data
-
-    # ---- sign in ----
     @app.get("/healthz")
     def healthz():
         connection.execute("SELECT 1").fetchone()
         return {"ok": True, "cards": len(store.list_docs(connection, store.CARDS)), "release": RELEASE}
-
-    @app.post("/api/login")
-    async def login(request: Request):
-        data = await body(request)
-        token, csrf, who = auth.login(connection, data.get("email"), data.get("password"))
-        response = JSONResponse({"account": who, "csrf": csrf})
-        response.set_cookie(COOKIE, token, max_age=auth.SESSION_DAYS * 86400, httponly=True, samesite="lax", secure=secure_cookie, path="/")
-        return response
-
-    @app.post("/api/logout")
-    def logout(request: Request):
-        auth.logout(connection, request.cookies.get(COOKIE))
-        response = JSONResponse({"ok": True})
-        response.delete_cookie(COOKIE, path="/")
-        return response
-
-    @app.get("/api/session")
-    def session(request: Request):
-        found = auth.from_session(connection, request.cookies.get(COOKIE))
-        if found is None:
-            raise ApiError(401, "auth", "Sign in to continue.")
-        who, csrf = found
-        return {"account": who, "csrf": csrf, "can_write": who["role"] in ("admin", "editor"), "ai": ai.configured()}
 
     # ---- the data API the canvas uses ----
     @app.get("/api/sync")
@@ -162,16 +77,32 @@ def create_app(db_file=None, web_dir=None):
 
     @app.put("/api/docs/{collection}/{doc_id}")
     async def put_doc(collection: str, doc_id: str, request: Request, who=Depends(person)):
+        may_write(collection, who)
         data = await body(request)
+        if collection == "settings" and doc_id == lanes.SETTINGS_ID:
+            data["data"] = lanes.validate(data.get("data") or {})
+        if collection == "comments" and isinstance(data.get("data"), dict):
+            # The canvas lets a browser pick who it is commenting as. Here the author is always the signed-in person.
+            try:
+                author = store.get(connection, "comments", doc_id)["data"].get("author")
+            except store.NotFound:
+                author = auth.actor_for(who).id
+            data["data"] = data["data"] | {"author": author}
         return store.put(connection, collection, doc_id, data.get("data"), auth.actor_for(who), expected_version=data.get("expected_version"))
 
     @app.patch("/api/docs/{collection}/{doc_id}")
     async def patch_doc(collection: str, doc_id: str, request: Request, who=Depends(person)):
+        may_write(collection, who)
+        if collection == "settings":
+            raise ApiError(400, "invalid", "Save settings whole, not in parts.")
         data = await body(request)
+        if collection == "comments" and isinstance(data.get("changes"), dict):
+            data["changes"].pop("author", None)
         return store.patch(connection, collection, doc_id, data.get("changes"), auth.actor_for(who), expected_version=data.get("expected_version"))
 
     @app.delete("/api/docs/{collection}/{doc_id}")
     def delete_doc(collection: str, doc_id: str, expected_version: int | None = None, who=Depends(person)):
+        may_write(collection, who)
         return store.delete(connection, collection, doc_id, auth.actor_for(who), expected_version=expected_version)
 
     @app.post("/api/cards/{card_id}/archive")
@@ -231,6 +162,11 @@ def create_app(db_file=None, web_dir=None):
         auth.set_active(connection, account_id, bool((await body(request)).get("active")))
         return {"ok": True}
 
+    @app.post("/api/admin/accounts/{account_id}/two-step-reset")
+    def reset_two_step(account_id: str, who=Depends(admin)):
+        auth.two_step_off(connection, account_id)
+        return {"ok": True}
+
     @app.post("/api/admin/agents")
     async def add_agent(request: Request, who=Depends(admin)):
         name = (await body(request)).get("name")
@@ -284,10 +220,35 @@ def create_app(db_file=None, web_dir=None):
         except ai.AiUnavailable as exc:
             raise ApiError(503, "ai_unavailable", str(exc))
 
+    # ---- lanes and routing ----
+    @app.get("/api/lanes")
+    def lane_settings(who=Depends(person)):
+        settings = lanes.get_settings(connection)
+        keys = {lane["id"]: bool(os.environ.get(lane.get("key_env", ""))) for lane in settings["lanes"] if lane["type"] != "manual"}
+        return {"settings": settings, "usage": lanes.usage(connection), "keys_present": keys}
+
+    @app.put("/api/lanes")
+    async def save_lanes(request: Request, who=Depends(admin)):
+        data = await body(request)
+        return {"settings": lanes.save_settings(connection, data.get("settings") or {}, auth.actor_for(who), expected_version=data.get("expected_version"))}
+
+    @app.post("/api/steps/{step_id}/run")
+    async def run_step(step_id: str, request: Request, who=Depends(person)):
+        card_id = (await body(request)).get("card_id")
+        if not isinstance(card_id, str):
+            raise ApiError(400, "invalid", "Name the card.")
+        return {"run": await lanes.run_step(connection, step_id, card_id, auth.actor_for(who), transport=app.state.lane_transport)}
+
+    @app.post("/api/runs/{run_id}/complete")
+    async def complete_run(run_id: str, request: Request, who=Depends(person)):
+        return {"run": lanes.complete_handoff(connection, run_id, (await body(request)).get("output"), auth.actor_for(who))}
+
     # ---- pages ----
-    @app.get("/login")
-    def login_page():
-        return FileResponse(web_dir / "login.html")
+    @app.get("/manage")
+    def manage_page(request: Request):
+        if auth.from_session(connection, request.cookies.get(COOKIE)) is None:
+            return RedirectResponse("/login?next=/manage", status_code=303)
+        return FileResponse(web_dir / "manage.html")
 
     @app.get("/")
     def home(request: Request):

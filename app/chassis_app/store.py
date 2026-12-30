@@ -6,7 +6,8 @@ from dataclasses import dataclass
 from chassis_app.db import now, write
 
 CARDS = "records"
-COLLECTIONS = {CARDS, "users", "comments", "board_items", "layout", "homer_messages", "homer_summaries"}
+COLLECTIONS = {CARDS, "users", "comments", "board_items", "layout", "homer_messages", "homer_summaries",
+               "settings", "runs", "builder_messages"}
 ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$")
 MAX_DOC_BYTES = 256 * 1024
 

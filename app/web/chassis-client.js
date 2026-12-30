@@ -25,6 +25,7 @@
     try { data = await reply.json(); } catch (error) { data = null; }
     if (!reply.ok) {
       var problem = (data && data.error) || {};
+      if (problem.code === 'two_step_required') { location.assign('/manage#security'); throw fail(problem.message, 'auth'); }
       throw fail(problem.message || 'That did not save.', problem.code || 'error', { latest: problem.latest, status: reply.status });
     }
     return data;
@@ -145,8 +146,50 @@
     out.type = 'button'; out.textContent = 'Sign out';
     out.setAttribute('style', 'font:inherit;background:none;border:0;text-decoration:underline;cursor:pointer;color:inherit;padding:0');
     out.addEventListener('click', async function () { try { await api('POST', '/api/logout'); } finally { location.assign('/login'); } });
-    box.appendChild(label); box.appendChild(out);
+    var manage = document.createElement('a');
+    manage.href = '/manage'; manage.textContent = 'Manage'; manage.setAttribute('style', 'color:inherit;margin-right:10px');
+    var past = document.createElement('a');
+    past.href = '/manage#history'; past.textContent = 'History'; past.setAttribute('style', 'color:inherit;margin-right:10px');
+    box.appendChild(label); box.appendChild(manage); box.appendChild(past); box.appendChild(out);
     (document.body || document.documentElement).appendChild(box);
+  }
+
+  /* An Archive button in the canvas's edit panel. It is added beside the panel's own Delete
+     button, without changing the canvas code. The panel names the card by its title. */
+  function findOpenCard(form) {
+    var label = form.getAttribute('aria-label') || '';
+    if (label.indexOf('Edit ') !== 0) return null;
+    var title = label.slice(5), matches = [];
+    bucket('records').forEach(function (data, id) { if (data.title === title) matches.push(id); });
+    return matches.length === 1 ? matches[0] : null;
+  }
+  function addArchiveButton() {
+    var form = document.querySelector('form.editor-form'), zone = form && form.querySelector('.danger-zone');
+    if (!zone || form.querySelector('.chassis-archive') || !state.canWrite) return;
+    var wrap = document.createElement('div');
+    wrap.className = 'chassis-archive'; wrap.setAttribute('style', 'margin-top:8px');
+    var button = document.createElement('button');
+    button.type = 'button'; button.className = 'btn ghost'; button.textContent = 'Archive card';
+    var note = document.createElement('span');
+    note.setAttribute('style', 'margin-left:8px;font-size:12px'); note.setAttribute('role', 'status');
+    var armed = false;
+    button.addEventListener('click', async function () {
+      var id = findOpenCard(form);
+      if (!id) { note.textContent = 'Use Manage, Archive for this card (its title is shared or was just edited).'; return; }
+      if (!armed) { armed = true; button.textContent = 'Archive it and everything under it'; note.textContent = 'Restore it any time from Manage, Archive.'; return; }
+      button.disabled = true;
+      try {
+        await api('POST', '/api/cards/' + encodeURIComponent(id) + '/archive');
+        await pull();
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      } catch (error) { note.textContent = error.message; button.disabled = false; }
+    });
+    wrap.appendChild(button); wrap.appendChild(note);
+    zone.parentNode.insertBefore(wrap, zone.nextSibling);
+  }
+  function watchForEditor() {
+    new MutationObserver(function () { try { addArchiveButton(); } catch (error) { /* the canvas keeps working without it */ } })
+      .observe(document.body, { childList: true, subtree: true });
   }
 
   var ready = (async function () {
@@ -157,7 +200,8 @@
       var me = session.account.person_id || '';
       if (localStorage.getItem('chassis-me') !== me) { localStorage.setItem('chassis-me', me); if (!sessionStorage.getItem('chassis-me-fixed')) { sessionStorage.setItem('chassis-me-fixed', '1'); location.reload(); return; } }
     } catch (error) { /* storage is a convenience only */ }
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', badge); else badge();
+    var start = function () { badge(); watchForEditor(); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
     await pull();
     setInterval(pull, POLL_MS);
   })();

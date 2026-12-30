@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -67,6 +67,24 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires_at TEXT NOT NULL
 );
 
+-- A password that was right, waiting for the second step.
+CREATE TABLE IF NOT EXISTS login_tickets (
+  ticket_hash TEXT PRIMARY KEY,
+  account_id  TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+  tries       INTEGER NOT NULL DEFAULT 0,
+  expires_at  TEXT NOT NULL
+);
+
+-- AI use per lane, per month.
+CREATE TABLE IF NOT EXISTS lane_usage (
+  month         TEXT NOT NULL,
+  lane          TEXT NOT NULL,
+  calls         INTEGER NOT NULL DEFAULT 0,
+  input_tokens  INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (month, lane)
+);
+
 CREATE TABLE IF NOT EXISTS ai_usage (
   month         TEXT PRIMARY KEY,
   calls         INTEGER NOT NULL DEFAULT 0,
@@ -125,13 +143,24 @@ def connect(path: Path | str | None = None) -> Connections:
     return Connections(path)
 
 
+# Columns added after the first version. Additions only, so an older release still runs.
+ADDED_COLUMNS = {
+    "accounts": {"totp_secret": "TEXT", "totp_enabled": "INTEGER NOT NULL DEFAULT 0", "recovery_hashes": "TEXT"},
+}
+
+
 def init(connection) -> None:
     connection.executescript(SCHEMA)
+    for table, columns in ADDED_COLUMNS.items():
+        present = {row["name"] for row in connection.execute(f"PRAGMA table_info({table})")}
+        for name, kind in columns.items():
+            if name not in present:
+                connection.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
     row = connection.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
     if row is None:
         connection.execute("INSERT INTO meta (key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
-    elif int(row["value"]) > SCHEMA_VERSION:
-        raise RuntimeError("This database was written by a newer version of Chassis.")
+    elif int(row["value"]) < SCHEMA_VERSION:
+        connection.execute("UPDATE meta SET value = ? WHERE key = 'schema_version'", (str(SCHEMA_VERSION),))
 
 
 @contextmanager

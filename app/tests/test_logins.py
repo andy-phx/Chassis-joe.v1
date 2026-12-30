@@ -83,3 +83,15 @@ def test_logout_ends_the_session(editor):
 def test_security_headers_are_set(app):
     headers = TestClient(app).get("/login").headers
     assert "script-src 'self'" in headers["content-security-policy"] and headers["x-frame-options"] == "DENY"
+
+
+def test_a_comment_is_always_signed_by_the_person_who_wrote_it(admin, editor):
+    """The canvas has a "commenting as" picker. The server ignores it."""
+    admin.send("PUT", "/api/docs/records/venture-cedar", card())
+    someone_else = admin.account["person_id"]
+    made = editor.send("PUT", "/api/docs/comments/c1", {"data": {"card_id": "venture-cedar", "author": someone_else, "text": "Looks fine"}})
+    assert made.status_code == 200 and made.json()["data"]["author"] == editor.account["person_id"]
+    changed = editor.send("PATCH", "/api/docs/comments/c1", {"changes": {"author": someone_else, "text": "Edited"}})
+    assert changed.json()["data"]["author"] == editor.account["person_id"]
+    kept = admin.send("PUT", "/api/docs/comments/c1", {"data": {"card_id": "venture-cedar", "author": someone_else, "text": "Admin edit"}})
+    assert kept.json()["data"]["author"] == editor.account["person_id"]

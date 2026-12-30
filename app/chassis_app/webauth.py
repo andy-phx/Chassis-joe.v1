@@ -1,0 +1,163 @@
+"""Sign-in routes and the "who is calling" checks, shared by the main app and the builder."""
+import os
+import secrets
+from types import SimpleNamespace
+
+import segno
+from fastapi import Depends, Request
+from fastapi.responses import FileResponse, JSONResponse
+
+from chassis_app import auth, store
+
+COOKIE = "chassis_session"
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+       "font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'none'; "
+       "form-action 'self'; frame-ancestors 'none'")
+
+
+class ApiError(Exception):
+    def __init__(self, status, code, message, **details):
+        self.status, self.code, self.message, self.details = status, code, message, details
+
+
+async def body(request):
+    try:
+        data = await request.json()
+    except Exception:
+        raise ApiError(400, "invalid", "Send JSON.")
+    if not isinstance(data, dict):
+        raise ApiError(400, "invalid", "Send a JSON object.")
+    return data
+
+
+def install(app, connection, web_dir, *, extra_session=None):
+    """Add error handling, security headers, sign-in routes and account self-service to an app."""
+    secure_cookie = os.environ.get("CHASSIS_INSECURE_COOKIE") != "1"
+
+    @app.exception_handler(ApiError)
+    async def api_error(_request, exc):
+        return JSONResponse({"error": {"code": exc.code, "message": exc.message, **exc.details}}, status_code=exc.status)
+
+    @app.exception_handler(store.StoreError)
+    async def store_error(_request, exc):
+        return JSONResponse({"error": {"code": exc.code, "message": str(exc), **exc.details}}, status_code=exc.status)
+
+    @app.exception_handler(auth.AuthError)
+    async def auth_error(_request, exc):
+        return JSONResponse({"error": {"code": "auth", "message": str(exc)}}, status_code=exc.status)
+
+    @app.middleware("http")
+    async def headers(request, call_next):
+        response = await call_next(request)
+        response.headers["Content-Security-Policy"] = CSP
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Frame-Options"] = "DENY"
+        if not request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "private, no-store"
+        return response
+
+    def account(request: Request):
+        """Who is calling: a signed-in person (cookie) or an agent (key)."""
+        header = request.headers.get("authorization", "")
+        if header.lower().startswith("bearer "):
+            found = auth.from_agent_key(connection, header[7:].strip())
+            if found is None:
+                raise ApiError(401, "auth", "That agent key is not valid.")
+            return found
+        found = auth.from_session(connection, request.cookies.get(COOKIE))
+        if found is None:
+            raise ApiError(401, "auth", "Sign in to continue.")
+        who, csrf = found
+        if request.method not in ("GET", "HEAD") and not secrets.compare_digest(request.headers.get("x-chassis-csrf", ""), csrf):
+            raise ApiError(403, "csrf", "This request did not come from the Chassis page.")
+        return who
+
+    def signed_in_person(who=Depends(account)):
+        if who["kind"] != "person":
+            raise ApiError(403, "forbidden", "Agents use the agent endpoints only.")
+        return who
+
+    def person(who=Depends(signed_in_person)):
+        if os.environ.get("CHASSIS_REQUIRE_TWO_STEP") == "1" and not who["two_step"]:
+            raise ApiError(403, "two_step_required", "Set up two-step login to continue.")
+        return who
+
+    def admin(who=Depends(person)):
+        if who["role"] != "admin":
+            raise ApiError(403, "forbidden", "Only an admin can do that.")
+        return who
+
+    def agent(who=Depends(account)):
+        if who["kind"] != "agent":
+            raise ApiError(403, "forbidden", "This endpoint is for agents.")
+        return who
+
+    def with_cookie(token, payload):
+        response = JSONResponse(payload)
+        response.set_cookie(COOKIE, token, max_age=auth.SESSION_DAYS * 86400, httponly=True, samesite="lax", secure=secure_cookie, path="/")
+        return response
+
+    @app.post("/api/login")
+    async def login(request: Request):
+        data = await body(request)
+        token, csrf, who = auth.login(connection, data.get("email"), data.get("password"))
+        if token is None:
+            return JSONResponse(who)  # the password was right; a code is needed next
+        return with_cookie(token, {"account": who, "csrf": csrf})
+
+    @app.post("/api/login/verify")
+    async def login_verify(request: Request):
+        data = await body(request)
+        token, csrf, who = auth.verify_two_step(connection, data.get("ticket"), data.get("code"))
+        return with_cookie(token, {"account": who, "csrf": csrf})
+
+    @app.post("/api/logout")
+    def logout(request: Request):
+        auth.logout(connection, request.cookies.get(COOKIE))
+        response = JSONResponse({"ok": True})
+        response.delete_cookie(COOKIE, path="/")
+        return response
+
+    @app.get("/api/session")
+    def session(request: Request):
+        found = auth.from_session(connection, request.cookies.get(COOKIE))
+        if found is None:
+            raise ApiError(401, "auth", "Sign in to continue.")
+        who, csrf = found
+        required = os.environ.get("CHASSIS_REQUIRE_TWO_STEP") == "1"
+        payload = {"account": who, "csrf": csrf, "can_write": who["role"] in ("admin", "editor"),
+                   "two_step_required": required, "must_set_up_two_step": required and not who["two_step"]}
+        return payload | (extra_session() if extra_session else {})
+
+    # ---- things a signed-in person does for their own account ----
+    @app.post("/api/me/password")
+    async def my_password(request: Request, who=Depends(signed_in_person)):
+        data = await body(request)
+        auth.change_own_password(connection, who["id"], data.get("current"), data.get("new"))
+        return {"ok": True}
+
+    @app.post("/api/me/two-step/start")
+    def two_step_start(who=Depends(signed_in_person)):
+        secret, link = auth.two_step_start(connection, who["id"])
+        return {"secret": secret, "link": link, "qr_svg": segno.make(link, error="m").svg_inline(scale=5, border=2)}
+
+    @app.post("/api/me/two-step/confirm")
+    async def two_step_confirm(request: Request, who=Depends(signed_in_person)):
+        codes = auth.two_step_confirm(connection, who["id"], (await body(request)).get("code"))
+        return {"recovery_codes": codes, "note": "Each recovery code works once. Keep them somewhere safe."}
+
+    @app.post("/api/me/two-step/off")
+    async def two_step_off(request: Request, who=Depends(signed_in_person)):
+        data = await body(request)
+        if os.environ.get("CHASSIS_REQUIRE_TWO_STEP") == "1":
+            raise ApiError(400, "invalid", "Two-step login is required here. An admin can reset it for you.")
+        auth.verify_password(connection, who["id"], data.get("password"))
+        auth.two_step_off(connection, who["id"])
+        return {"ok": True}
+
+    @app.get("/login")
+    def login_page():
+        return FileResponse(web_dir / "login.html")
+
+    return SimpleNamespace(account=account, signed_in_person=signed_in_person, person=person, admin=admin, agent=agent, connection=connection)

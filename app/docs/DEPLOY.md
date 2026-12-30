@@ -38,7 +38,7 @@ Treat the unit files, the Caddyfile and the Dockerfile as a starting point to ch
 11. Import the cards: `chassisctl import chassis-export.json`, then `chassisctl counts`
     and compare with the counts from the Claude canvas.
 12. Put `deploy/Caddyfile` in place with the two real names and start Caddy.
-13. Start `chassis@prod`, `chassis@dev` and the backup timer.
+13. Start `chassis@prod`, `chassis@dev`, the backup timer and, when the agent is set up, `chassis-builder`.
 14. Run the 1A checks in docs/STATUS.md on the server. Keep the Claude canvas as the live
     board until every one passes.
 
@@ -70,6 +70,34 @@ Run Hermes on this server. Give it the connector as a local program:
 
 It gets four tools: list_cards, read_card, search_cards and add_note. The connector was
 proven with a standard MCP client. It has not been tried with Hermes itself.
+
+## Two-step login
+
+Each person turns it on under Manage, Security, with any authenticator app. Set
+`CHASSIS_REQUIRE_TWO_STEP=1` in prod.env once everyone has an app: after that, nothing
+opens for a person until they have set it up. An admin can reset a person's two-step under
+Manage, People.
+
+## Lanes and routing
+
+Manage, Lanes holds the lanes, each step's default lane, the three rules, the monthly cap
+and the alert address for manual handoffs. Only an admin can save. A lane never holds a
+key. It names the setting in prod.env that does, for example `XAI_API_KEY`.
+
+## The builder chat (1B)
+
+A third service, `deploy/chassis-builder.service`, on its own name and port. It runs from
+`/srv/chassis/prod/current` and edits `/srv/chassis/dev/code`, so a change that breaks dev
+cannot break the builder. Only admins can sign in to it.
+
+- It needs `/etc/chassis/builder.env` (see `deploy/env.example`).
+- `CHASSIS_BUILDER_COMMAND` is the coding agent. It has only been run with a stand-in
+  script. Check the real agent's flags before relying on the example.
+- The chassis user needs permission to run the two restart commands, and write access to
+  `/srv/chassis/dev/code` and `/srv/chassis/prod`.
+- The dev folder keeps its own versions in Git. The first prompt records the starting point.
+- This service lets a signed-in admin run a coding agent on the server. Put it behind
+  HTTPS, require two-step login, and consider limiting it to known addresses.
 
 ## Rules that keep the back button working
 

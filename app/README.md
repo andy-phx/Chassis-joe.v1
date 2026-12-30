@@ -1,4 +1,4 @@
-# Chassis web app (milestone 1A)
+# Chassis web app (milestones 1A and 1B)
 
 The canvas Andy built in Claude, running as its own web app with a login per person.
 Everything here is new. Nothing outside this folder was changed.
@@ -10,10 +10,10 @@ is only written or left out.
 
 | Folder | What it is |
 |---|---|
-| chassis_app/ | The server: database, cards with history and undo, logins, agent access, import, backup, promote and back |
-| web/ | The sign-in page, the adapter that connects the canvas to the server, and the page build |
-| tests/ | 44 automated tests (made-up data) |
-| tests/e2e/ | Three checks that run the real thing: a browser check, a release drill, an agent connector check |
+| chassis_app/ | The server: database, cards with history and undo, logins with two-step, agent access, lanes and routing, the builder chat, import, backup, promote and back |
+| web/ | The sign-in, Manage and builder pages, the adapter that connects the canvas to the server, and the page build |
+| tests/ | 74 automated tests (made-up data) |
+| tests/e2e/ | Five checks that run the real thing: canvas in a browser, Manage page in a browser, builder chat in a browser, a release drill, an agent connector check |
 | deploy/ | Files for running it on a server (written, not yet run on a server) |
 | docs/ | STATUS.md and DEPLOY.md |
 
@@ -48,6 +48,8 @@ Keep that file out of Git. Then:
     python -m pytest
     python tests/e2e/release_drill.py
     python tests/e2e/agent_connector_check.py
+    python tests/e2e/manage_check.py
+    python tests/e2e/builder_check.py
     # with the server running and two accounts created:
     python tests/e2e/browser_check.py http://127.0.0.1:8800 ADMIN_EMAIL ADMIN_PASSWORD EDITOR_EMAIL EDITOR_PASSWORD
 
@@ -61,6 +63,14 @@ The browser check needs Google Chrome and `pip install playwright`.
   refused and nothing is overwritten.
 - Cards need only a kind and a title. Owner, next step, tags and any custom field are optional.
 - People sign in with an email and password. Roles are admin and editor.
+- Two-step login uses a code from any authenticator app.
 - Agents (Hermes) use a key. They can read cards and add notes, and nothing else.
 - The canvas page is the live page from Claude, unchanged. web/chassis-client.js answers
   the three things the page asks its host for: a data store, the signed-in user, and an AI.
+- Manage (linked from the canvas) holds your own security settings, archived cards, the
+  history with undo, lanes and rules, and, for admins, people and agents.
+- A lane is the engine that runs a step. Rules can send short inputs to a cheaper lane,
+  send a failed or unsure answer up to a stronger lane, and downshift past a share of the
+  monthly cap. Each result lands on its card as a comment that names the lane.
+- The builder is a separate small server. It runs a coding agent on the dev copy, saves
+  each change as a version, and has Promote and Back buttons for prod.

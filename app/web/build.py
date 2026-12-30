@@ -64,9 +64,10 @@ def build(source=SOURCE, out=HERE / "dist"):
     head_end = page.index("<a class=\"skip\"") if '<a class="skip"' in page else page.index("<div id=\"root\"")
     document = shell + page[:head_end] + "</head>\n<body>\n" + page[head_end:] + "\n</body>\n</html>\n"
     (out / "index.html").write_text(document, encoding="utf-8")
-    shutil.copyfile(HERE / "login.html", out / "login.html")
-    shutil.copyfile(HERE / "login.js", static / "login.js")
-    shutil.copyfile(HERE / "chassis-client.js", static / "chassis-client.js")
+    for name in ("login.html", "manage.html", "builder.html"):
+        shutil.copyfile(HERE / name, out / name)
+    for name in ("login.js", "manage.js", "builder.js", "chassis-client.js", "pages.css"):
+        shutil.copyfile(HERE / name, static / name)
     return out, count
 
 

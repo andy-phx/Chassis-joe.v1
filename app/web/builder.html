@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Chassis builder</title>
+<link rel="stylesheet" href="/static/pages.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top"><h1>Chassis builder</h1><span id="who" class="muted"></span></header>
+  <p class="muted">Describe a change. It is made in the dev copy and saved as a version. Prod does not change until you press Promote.</p>
+  <div class="box">
+    <div class="row">
+      <span>Dev version: <code id="dev-version">none yet</code></span>
+      <span>Prod release: <code id="prod-release">none yet</code></span>
+    </div>
+    <div class="row">
+      <button id="undo-dev" class="ghost" type="button">Take back the last change in dev</button>
+      <button id="promote" type="button">Promote dev to prod</button>
+      <button id="back" class="ghost" type="button">Back: prod returns to the version before</button>
+    </div>
+  </div>
+  <p id="notice" class="problem" role="alert" aria-live="polite"></p>
+  <div id="thread"></div>
+  <p id="working" class="muted" hidden>Working on it...</p>
+  <label>What should change? <textarea id="prompt-text" placeholder="For example: add a Priority field to task cards, with High, Medium and Low."></textarea></label>
+  <div class="row"><button id="send" type="button">Send</button><span id="agent-state" class="muted"></span></div>
+</div>
+<script src="/static/builder.js"></script>
+</body>
+</html>
