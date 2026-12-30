@@ -12,7 +12,7 @@ check on the server.
 
 | Check | Result |
 |---|---|
-| Automated tests, `python -m pytest` | 74 passed, 0 failed |
+| Automated tests, `python -m pytest` | 82 passed, 0 failed |
 | Canvas in a real browser, two people signed in | passed |
 | Manage page and canvas additions in a real browser | passed |
 | Builder chat in a real browser, with a stand-in coding agent | passed |
@@ -86,9 +86,19 @@ All seven still have to be repeated on the server.
 
 **Builder chat (1B)**
 - A separate server that edits the dev copy and keeps working when dev is broken.
-- Each prompt's change is saved as a version. A crashed agent leaves dev as it was.
-- Take back the last change in dev. Promote, which refuses a version that fails its
-  checks. Back. Admins only.
+- Only admins with two-step login can use it. A password alone is refused.
+- A change waits for review. Keep saves it as a version; Discard puts dev back. Nothing
+  else can run, and nothing can be promoted, while a change waits.
+- A crashed agent leaves dev as it was. Take back the last kept change in dev.
+- Promote, which refuses a version that fails its checks. Back.
+- An append-only log of every prompt, the exact command that ran, and every Keep,
+  Discard, Promote and Back, with who did it.
+- Restart commands run as fixed programs. No shell reads them.
+
+**Limits on use**
+- Per person: 20 AI or lane calls a minute, 6 builder prompts a minute, 600 saves a
+  minute. Per agent: 60 notes a minute.
+- An editor can change only their own entry in the People list. An admin changes the others.
 
 **Dev and prod**
 - Promote and back, with a data backup before every promote.
@@ -114,7 +124,7 @@ All seven still have to be repeated on the server.
   edits in one visit. Server undo is in Manage, History, one click from the canvas.
 - **Permanent erase from the history.**
 - **Limits on who sees which venture.**
-- **Request rate limits**, beyond the login lockout.
+- **Limits on reading.** Saves, AI calls and builder prompts are limited. Plain reads are not.
 - **A screen to add a new step.** Steps can be edited in Manage, Lanes. A new step is
   added through the settings API or by the builder.
 - **The work order flow** and email intake.
@@ -126,14 +136,25 @@ All seven still have to be repeated on the server.
   sends you to Manage, Archive.
 - The database is one SQLite file. That suits a handful of people.
 - Promote and back restart prod, which takes about half a second.
-- Any editor can edit the People list, including someone else's display name.
+- The canvas's People panel still offers "add" and "edit" to editors. The server refuses
+  those for anyone but an admin, and the canvas shows the refusal.
+- The limits on use are counted in the server's memory, so they reset when it restarts.
 - Every layout save is kept in the history, so the history grows with use.
 - The builder lets an admin run a coding agent on the server. That is its purpose and
-  its risk. Put it behind HTTPS and two-step login.
+  its risk. The agent still runs as whatever user the builder service runs as. Running it
+  as a separate low-privilege user, with no network beyond what it needs, is server set-up
+  described in docs/DEPLOY.md and not yet done or tested.
 - This code has had no independent review. Have a developer read `chassis_app/auth.py`,
   `chassis_app/api.py` and `chassis_app/builder.py` before real people log in.
 - The repository root AGENTS.md still carries Joe's Increment 0 rules. `app/AGENTS.md`
   says which rules apply to this folder.
+
+## Review so far
+
+One AI read-through (Grok, December 30, 2026). It ran nothing. Its points on the builder,
+the People list and rate limits were fixed in the commit after it. Its main point, running
+the agent in a restricted environment, is server set-up and is still open. No person has
+reviewed this code yet.
 
 ## Next
 

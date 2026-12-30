@@ -48,11 +48,13 @@ def create_app(db_file=None, web_dir=None):
     who_is = webauth.install(app, connection, web_dir, extra_session=lambda: {"ai": ai.configured()})
     account, person, admin, agent = who_is.account, who_is.person, who_is.admin, who_is.agent
 
-    def may_write(collection, who):
+    def may_write(collection, who, doc_id=None, deleting=False):
         if collection in SERVER_ONLY:
             raise ApiError(403, "forbidden", "That is written by Chassis itself.")
         if collection in ADMIN_ONLY and who["role"] != "admin":
             raise ApiError(403, "forbidden", "Only an admin can change settings.")
+        if collection == "users" and who["role"] != "admin" and (deleting or doc_id != who["person_id"]):
+            raise ApiError(403, "forbidden", "You can change your own entry in the People list. An admin changes the others.")
 
     @app.get("/healthz")
     def healthz():
@@ -77,7 +79,7 @@ def create_app(db_file=None, web_dir=None):
 
     @app.put("/api/docs/{collection}/{doc_id}")
     async def put_doc(collection: str, doc_id: str, request: Request, who=Depends(person)):
-        may_write(collection, who)
+        may_write(collection, who, doc_id)
         data = await body(request)
         if collection == "settings" and doc_id == lanes.SETTINGS_ID:
             data["data"] = lanes.validate(data.get("data") or {})
@@ -92,7 +94,7 @@ def create_app(db_file=None, web_dir=None):
 
     @app.patch("/api/docs/{collection}/{doc_id}")
     async def patch_doc(collection: str, doc_id: str, request: Request, who=Depends(person)):
-        may_write(collection, who)
+        may_write(collection, who, doc_id)
         if collection == "settings":
             raise ApiError(400, "invalid", "Save settings whole, not in parts.")
         data = await body(request)
@@ -102,7 +104,7 @@ def create_app(db_file=None, web_dir=None):
 
     @app.delete("/api/docs/{collection}/{doc_id}")
     def delete_doc(collection: str, doc_id: str, expected_version: int | None = None, who=Depends(person)):
-        may_write(collection, who)
+        may_write(collection, who, doc_id, deleting=True)
         return store.delete(connection, collection, doc_id, auth.actor_for(who), expected_version=expected_version)
 
     @app.post("/api/cards/{card_id}/archive")
@@ -210,7 +212,7 @@ def create_app(db_file=None, web_dir=None):
 
     # ---- Homer chat ----
     @app.post("/api/ai/sample")
-    async def sample(request: Request, who=Depends(person)):
+    async def sample(request: Request, who=Depends(who_is.limited("ai", 20))):
         data = await body(request)
         prompt = data.get("prompt")
         if not isinstance(prompt, str) or not prompt.strip():
@@ -233,7 +235,7 @@ def create_app(db_file=None, web_dir=None):
         return {"settings": lanes.save_settings(connection, data.get("settings") or {}, auth.actor_for(who), expected_version=data.get("expected_version"))}
 
     @app.post("/api/steps/{step_id}/run")
-    async def run_step(step_id: str, request: Request, who=Depends(person)):
+    async def run_step(step_id: str, request: Request, who=Depends(who_is.limited("ai", 20))):
         card_id = (await body(request)).get("card_id")
         if not isinstance(card_id, str):
             raise ApiError(400, "invalid", "Name the card.")

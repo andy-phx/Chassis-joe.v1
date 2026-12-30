@@ -95,3 +95,26 @@ def test_a_comment_is_always_signed_by_the_person_who_wrote_it(admin, editor):
     assert changed.json()["data"]["author"] == editor.account["person_id"]
     kept = admin.send("PUT", "/api/docs/comments/c1", {"data": {"card_id": "venture-cedar", "author": someone_else, "text": "Admin edit"}})
     assert kept.json()["data"]["author"] == editor.account["person_id"]
+
+
+def test_an_editor_changes_only_their_own_entry_in_the_people_list(admin, editor):
+    mine, theirs = editor.account["person_id"], admin.account["person_id"]
+    assert editor.send("PATCH", f"/api/docs/users/{mine}", {"changes": {"name": "Eden E."}}).status_code == 200
+    assert editor.send("PATCH", f"/api/docs/users/{theirs}", {"changes": {"name": "Not Avery"}}).status_code == 403
+    assert editor.send("PUT", "/api/docs/users/user-invented", {"data": {"name": "Invented"}}).status_code == 403
+    assert editor.send("DELETE", f"/api/docs/users/{mine}").status_code == 403
+    assert admin.send("PATCH", f"/api/docs/users/{mine}", {"changes": {"role": "Assistant"}}).status_code == 200
+    assert admin.get(f"/api/docs/users/{theirs}").json()["data"]["name"] == "Avery Admin"
+
+
+def test_costly_endpoints_are_rate_limited_per_person(admin, editor, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    codes = [editor.send("POST", "/api/ai/sample", {"prompt": "hi"}).status_code for _ in range(22)]
+    assert codes[:20] == [503] * 20 and codes[20:] == [429, 429]
+    assert admin.send("POST", "/api/ai/sample", {"prompt": "hi"}).status_code == 503  # one person's limit is not another's
+
+
+def test_writes_are_rate_limited(editor, monkeypatch):
+    monkeypatch.setenv("CHASSIS_LIMIT_WRITES", "5")
+    codes = [editor.send("PUT", f"/api/docs/records/card-{n}", card()).status_code for n in range(7)]
+    assert codes == [200] * 5 + [429] * 2

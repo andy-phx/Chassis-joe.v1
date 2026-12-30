@@ -1,3 +1,4 @@
+import json
 import shutil
 import sys
 import time
@@ -7,11 +8,11 @@ import pytest
 
 from chassis_app import db, release, store
 from chassis_app.builder import create_builder_app
-from conftest import PASSWORD, Signed, add_person
+from conftest import Signed, add_person, turn_on_two_step
 
 APP_DIR = Path(__file__).resolve().parent.parent
 
-AGENT = '''import sys, pathlib
+AGENT = """import sys, pathlib
 prompt = sys.argv[-1]
 if "explode" in prompt:
     pathlib.Path("half_done.py").write_text("x = 1\\n")
@@ -21,7 +22,7 @@ if "break the app" in prompt:
 elif "nothing" not in prompt:
     pathlib.Path("chassis_app/priority.py").write_text("FIELD = 'priority'  # " + prompt + "\\n")
 print("Done: " + prompt)
-'''
+"""
 
 
 @pytest.fixture
@@ -37,17 +38,18 @@ def builder(tmp_path, monkeypatch):
     agent.write_text(AGENT)
     monkeypatch.setenv("CHASSIS_BUILDER_COMMAND", f"{sys.executable} {agent}")
     release.promote(root)
-    prod_db = root / "prod" / "data" / "chassis.db"
-    app = create_builder_app(prod_db, root, web)
+    app = create_builder_app(root / "prod" / "data" / "chassis.db", root, web)
     connection = app.state.connection
-    add_person(connection, "Avery Admin", "avery@example.test", "admin")
-    add_person(connection, "Eden Editor", "eden@example.test", "editor")
+    secret = turn_on_two_step(connection, add_person(connection, "Avery Admin", "avery@example.test", "admin"))
+    add_person(connection, "Nadia NoCode", "nadia@example.test", "admin")       # an admin without two-step
+    turn_on_two_step(connection, add_person(connection, "Eden Editor", "eden@example.test", "editor"))
     store.put(connection, "records", "venture-cedar", {"type": "venture", "title": "Cedar Rentals"}, store.SYSTEM)
-    return app, root, code
+    return app, root, code, Signed(app, "avery@example.test", two_step=secret)
 
 
 def ask(admin, text):
-    assert admin.send("POST", "/api/builder/prompt", {"text": text}).status_code == 200
+    sent = admin.send("POST", "/api/builder/prompt", {"text": text})
+    assert sent.status_code == 200, sent.text
     for _ in range(100):
         thread = admin.get("/api/builder/thread").json()
         if not thread["running"]:
@@ -56,24 +58,50 @@ def ask(admin, text):
     raise AssertionError("the builder never finished")
 
 
-def test_a_prompt_changes_dev_saves_a_version_and_leaves_prod_alone(builder):
-    app, root, code = builder
-    admin = Signed(app, "avery@example.test")
-    before_prod = release.status(root)["current"]
+def keep(admin):
+    kept = admin.send("POST", "/api/builder/keep")
+    assert kept.status_code == 200, kept.text
+    return kept.json()
+
+
+def test_a_change_waits_for_review_and_keep_saves_it_as_a_version(builder):
+    app, root, code, admin = builder
+    before_prod, before_dev = release.status(root)["current"], admin.get("/api/builder/thread").json()["dev_version"]
     thread = ask(admin, "add a Priority field to task cards")
     user, reply = thread["messages"][-2:]
     assert user["role"] == "user" and user["updated_by"] == "Avery Admin"
-    assert reply["status"] == "done" and reply["files"] == ["chassis_app/priority.py"] and reply["change_version"] == thread["dev_version"]
-    assert (code / "chassis_app" / "priority.py").exists()
-    assert release.status(root)["current"] == before_prod
-    assert not (root / "prod" / "current" / "chassis_app" / "priority.py").exists()
+    assert reply["status"] == "review" and reply["files"] == ["chassis_app/priority.py"] and "priority.py" in reply["summary"]
+    assert thread["waiting"] == ["chassis_app/priority.py"]
+    assert (code / "chassis_app" / "priority.py").exists()              # visible in dev for a look
+    saved = keep(admin)
+    after = admin.get("/api/builder/thread").json()
+    assert after["waiting"] == [] and after["dev_version"] == saved["version"] != before_dev
+    assert release.status(root)["current"] == before_prod               # prod has not moved
+
+
+def test_discard_puts_dev_back_exactly(builder):
+    app, root, code, admin = builder
+    ask(admin, "add a Priority field")
+    gone = admin.send("POST", "/api/builder/discard")
+    assert gone.status_code == 200 and gone.json()["discarded"] == ["chassis_app/priority.py"]
+    assert not (code / "chassis_app" / "priority.py").exists()
+    assert admin.get("/api/builder/thread").json()["waiting"] == []
+    assert admin.send("POST", "/api/builder/discard").status_code == 409
+
+
+def test_nothing_else_happens_while_a_change_waits(builder):
+    app, root, code, admin = builder
+    ask(admin, "add a Priority field")
+    for path, body in (("/api/builder/prompt", {"text": "another change"}), ("/api/builder/promote", None), ("/api/builder/undo-dev", None)):
+        refused = admin.send("POST", path, body)
+        assert refused.status_code == 409 and refused.json()["error"]["code"] == "review", path
 
 
 def test_promote_then_back_from_the_builder(builder):
-    app, root, code = builder
-    admin = Signed(app, "avery@example.test")
+    app, root, code, admin = builder
     first = release.status(root)["current"]
     ask(admin, "add a Priority field to task cards")
+    keep(admin)
     promoted = admin.send("POST", "/api/builder/promote")
     assert promoted.status_code == 200, promoted.text
     assert (root / "prod" / "current" / "chassis_app" / "priority.py").exists()
@@ -85,57 +113,89 @@ def test_promote_then_back_from_the_builder(builder):
 
 
 def test_a_change_that_breaks_the_app_is_refused_at_promote_and_the_builder_keeps_working(builder):
-    app, root, code = builder
-    admin = Signed(app, "avery@example.test")
+    app, root, code, admin = builder
     first = release.status(root)["current"]
     ask(admin, "break the app please")
+    keep(admin)
     refused = admin.send("POST", "/api/builder/promote")
     assert refused.status_code == 409 and release.status(root)["current"] == first
-    undone = admin.send("POST", "/api/builder/undo-dev")
-    assert undone.status_code == 200, undone.text
+    assert admin.send("POST", "/api/builder/undo-dev").status_code == 200
     assert "create_app" in (code / "chassis_app" / "api.py").read_text()
     assert admin.send("POST", "/api/builder/promote").status_code == 200
     assert admin.get("/api/builder/thread").status_code == 200
 
 
 def test_an_agent_that_crashes_leaves_dev_exactly_as_it_was(builder):
-    app, root, code = builder
-    admin = Signed(app, "avery@example.test")
+    app, root, code, admin = builder
     ask(admin, "add a Priority field")
-    version = admin.get("/api/builder/thread").json()["dev_version"]
+    version = keep(admin)["version"]
     thread = ask(admin, "explode halfway")
-    assert thread["messages"][-1]["status"] == "failed" and thread["dev_version"] == version
+    assert thread["messages"][-1]["status"] == "failed" and thread["dev_version"] == version and thread["waiting"] == []
     assert not (code / "half_done.py").exists()
 
 
-def test_take_back_the_last_change_in_dev(builder):
-    app, root, code = builder
-    admin = Signed(app, "avery@example.test")
+def test_take_back_the_last_kept_change_in_dev(builder):
+    app, root, code, admin = builder
     ask(admin, "add a Priority field")
+    keep(admin)
     assert admin.send("POST", "/api/builder/undo-dev").status_code == 200
     assert not (code / "chassis_app" / "priority.py").exists()
     assert admin.send("POST", "/api/builder/undo-dev").status_code == 409
 
 
-def test_a_prompt_that_changes_nothing_saves_no_version(builder):
-    app, root, code = builder
-    admin = Signed(app, "avery@example.test")
+def test_a_prompt_that_changes_nothing_leaves_nothing_waiting(builder):
+    app, root, code, admin = builder
     thread = ask(admin, "change nothing at all")
-    assert thread["messages"][-1]["status"] == "done" and thread["messages"][-1]["files"] == []
+    assert thread["messages"][-1]["status"] == "done" and thread["messages"][-1]["files"] == [] and thread["waiting"] == []
 
 
-def test_only_admins_can_use_the_builder(builder):
-    app, root, code = builder
-    editor = Signed(app, "eden@example.test")
+def test_only_admins_with_two_step_login_can_use_the_builder(builder):
+    app, root, code, admin = builder
+    no_code = Signed(app, "nadia@example.test")
+    refused = no_code.get("/api/builder/thread")
+    assert refused.status_code == 403 and refused.json()["error"]["code"] == "two_step_required"
+    assert no_code.send("POST", "/api/builder/prompt", {"text": "add a field"}).status_code == 403
+    assert no_code.send("POST", "/api/builder/promote").status_code == 403
+    for path in ("/api/builder/prompt", "/api/builder/keep", "/api/builder/discard", "/api/builder/promote", "/api/builder/back", "/api/builder/undo-dev"):
+        assert admin.client.post(path, json={"text": "x"}).status_code == 403, path   # no page token
+    assert not (code / "chassis_app" / "priority.py").exists()
+
+
+def test_an_editor_cannot_use_the_builder_even_with_two_step(builder):
+    app, root, code, admin = builder
+    connection = app.state.connection
+    secret = None
+    from chassis_app import auth
+    account = connection.execute("SELECT id FROM accounts WHERE email = 'eden@example.test'").fetchone()["id"]
+    auth.two_step_off(connection, account)
+    secret = turn_on_two_step(connection, account)
+    editor = Signed(app, "eden@example.test", two_step=secret)
     assert editor.get("/api/builder/thread").status_code == 403
     assert editor.send("POST", "/api/builder/prompt", {"text": "add a field"}).status_code == 403
-    assert editor.send("POST", "/api/builder/promote").status_code == 403
-    assert editor.send("POST", "/api/builder/back").status_code == 403
+
+
+def test_every_step_is_written_to_the_audit_log(builder):
+    app, root, code, admin = builder
+    ask(admin, "add a Priority field")
+    keep(admin)
+    admin.send("POST", "/api/builder/promote")
+    admin.send("POST", "/api/builder/back")
+    lines = [json.loads(line) for line in (root / "builder-audit.log").read_text().splitlines()]
+    assert [line["event"] for line in lines] == ["prompt", "change_waiting", "keep", "promote", "back"]
+    assert lines[0]["who"] == "Avery Admin <avery@example.test>" and lines[0]["prompt"] == "add a Priority field"
+    assert lines[0]["command"][0] == sys.executable and lines[1]["files"] == ["chassis_app/priority.py"]
+
+
+def test_prompts_are_rate_limited(builder, monkeypatch):
+    app, root, code, admin = builder
+    monkeypatch.setenv("CHASSIS_LIMIT_BUILDER", "2")
+    ask(admin, "change nothing one")
+    ask(admin, "change nothing two")
+    assert admin.send("POST", "/api/builder/prompt", {"text": "change nothing three"}).status_code == 429
 
 
 def test_without_an_agent_the_builder_says_so(builder, monkeypatch):
-    app, root, code = builder
+    app, root, code, admin = builder
     monkeypatch.delenv("CHASSIS_BUILDER_COMMAND")
-    admin = Signed(app, "avery@example.test")
     thread = ask(admin, "add a field")
     assert thread["agent_ready"] is False and "No coding agent" in thread["messages"][-1]["text"]

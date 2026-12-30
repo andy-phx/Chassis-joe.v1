@@ -15,12 +15,16 @@ PASSWORD = "correct-horse-battery-1"
 
 
 class Signed:
-    """A browser signed in as one person."""
+    """A browser signed in as one person. Pass two_step=<secret> for an account with two-step login."""
 
-    def __init__(self, app, email, password=PASSWORD):
+    def __init__(self, app, email, password=PASSWORD, two_step=None):
         self.client = TestClient(app)
         reply = self.client.post("/api/login", json={"email": email, "password": password})
         assert reply.status_code == 200, reply.text
+        if two_step:
+            assert reply.json()["two_step"] is True
+            reply = self.client.post("/api/login/verify", json={"ticket": reply.json()["ticket"], "code": auth.totp_code(two_step)})
+            assert reply.status_code == 200, reply.text
         self.csrf = reply.json()["csrf"]
         self.account = reply.json()["account"]
 
@@ -77,3 +81,10 @@ def editor(people):
 
 def card(**fields):
     return {"data": {"type": "venture", "title": "Cedar Rentals"} | fields}
+
+
+def turn_on_two_step(connection, account_id):
+    """Switch two-step login on for an account and return its secret."""
+    secret, _ = auth.two_step_start(connection, account_id)
+    auth.two_step_confirm(connection, account_id, auth.totp_code(secret))
+    return secret

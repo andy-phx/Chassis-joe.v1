@@ -1,6 +1,9 @@
 """Sign-in routes and the "who is calling" checks, shared by the main app and the builder."""
 import os
 import secrets
+import threading
+import time
+from collections import defaultdict, deque
 from types import SimpleNamespace
 
 import segno
@@ -20,6 +23,24 @@ class ApiError(Exception):
         self.status, self.code, self.message, self.details = status, code, message, details
 
 
+class RateLimiter:
+    """Counts requests per caller over the last minute. Kept in memory, per server process."""
+
+    def __init__(self):
+        self._hits, self._lock = defaultdict(deque), threading.Lock()
+
+    def check(self, name, who, per_minute):
+        limit = int(os.environ.get(f"CHASSIS_LIMIT_{name.upper()}", per_minute))
+        now, key = time.monotonic(), (name, who)
+        with self._lock:
+            hits = self._hits[key]
+            while hits and hits[0] <= now - 60:
+                hits.popleft()
+            if len(hits) >= limit:
+                raise ApiError(429, "rate_limited", "Too many requests. Wait a minute and try again.")
+            hits.append(now)
+
+
 async def body(request):
     try:
         data = await request.json()
@@ -33,6 +54,7 @@ async def body(request):
 def install(app, connection, web_dir, *, extra_session=None):
     """Add error handling, security headers, sign-in routes and account self-service to an app."""
     secure_cookie = os.environ.get("CHASSIS_INSECURE_COOKIE") != "1"
+    limiter = RateLimiter()
 
     @app.exception_handler(ApiError)
     async def api_error(_request, exc):
@@ -64,13 +86,17 @@ def install(app, connection, web_dir, *, extra_session=None):
             found = auth.from_agent_key(connection, header[7:].strip())
             if found is None:
                 raise ApiError(401, "auth", "That agent key is not valid.")
+            if request.method not in ("GET", "HEAD"):
+                limiter.check("agent_writes", found["id"], 60)
             return found
         found = auth.from_session(connection, request.cookies.get(COOKIE))
         if found is None:
             raise ApiError(401, "auth", "Sign in to continue.")
         who, csrf = found
-        if request.method not in ("GET", "HEAD") and not secrets.compare_digest(request.headers.get("x-chassis-csrf", ""), csrf):
-            raise ApiError(403, "csrf", "This request did not come from the Chassis page.")
+        if request.method not in ("GET", "HEAD"):
+            if not secrets.compare_digest(request.headers.get("x-chassis-csrf", ""), csrf):
+                raise ApiError(403, "csrf", "This request did not come from the Chassis page.")
+            limiter.check("writes", who["id"], 600)
         return who
 
     def signed_in_person(who=Depends(account)):
@@ -160,4 +186,12 @@ def install(app, connection, web_dir, *, extra_session=None):
     def login_page():
         return FileResponse(web_dir / "login.html")
 
-    return SimpleNamespace(account=account, signed_in_person=signed_in_person, person=person, admin=admin, agent=agent, connection=connection)
+    def limited(name, per_minute):
+        """A check to add to a costly endpoint: at most this many calls a minute per person."""
+        def check(who=Depends(person)):
+            limiter.check(name, who["id"], per_minute)
+            return who
+        return check
+
+    return SimpleNamespace(account=account, signed_in_person=signed_in_person, person=person, admin=admin, agent=agent,
+                           limited=limited, limiter=limiter, connection=connection)

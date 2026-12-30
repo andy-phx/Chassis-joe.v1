@@ -37,7 +37,9 @@ def main():
     pid_file = root / "prod.pid"
     start = (f"cd {root}/prod/current && CHASSIS_DB={root}/prod/data/chassis.db CHASSIS_INSECURE_COOKIE=1 "
              f"nohup {sys.executable} -m chassis_app.cli serve --port {PORT} > {root}/prod.log 2>&1 & echo $! > {pid_file}")
-    restart = f"if [ -f {pid_file} ]; then kill $(cat {pid_file}) 2>/dev/null; sleep 0.3; fi; {start}"
+    script = root / "restart-prod.sh"
+    script.write_text(f"#!/bin/sh\nif [ -f {pid_file} ]; then kill $(cat {pid_file}) 2>/dev/null; sleep 0.3; fi\n{start}\n")
+    restart = f"sh {script}"   # a fixed program with one argument; no shell reads the command line
 
     first = release.promote(root, restart_command=restart)
     connection = db.connect(root / "prod" / "data" / "chassis.db")

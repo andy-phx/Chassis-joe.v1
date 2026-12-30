@@ -12,7 +12,7 @@ is only written or left out.
 |---|---|
 | chassis_app/ | The server: database, cards with history and undo, logins with two-step, agent access, lanes and routing, the builder chat, import, backup, promote and back |
 | web/ | The sign-in, Manage and builder pages, the adapter that connects the canvas to the server, and the page build |
-| tests/ | 74 automated tests (made-up data) |
+| tests/ | 82 automated tests (made-up data) |
 | tests/e2e/ | Five checks that run the real thing: canvas in a browser, Manage page in a browser, builder chat in a browser, a release drill, an agent connector check |
 | deploy/ | Files for running it on a server (written, not yet run on a server) |
 | docs/ | STATUS.md and DEPLOY.md |
@@ -72,5 +72,6 @@ The browser check needs Google Chrome and `pip install playwright`.
 - A lane is the engine that runs a step. Rules can send short inputs to a cheaper lane,
   send a failed or unsure answer up to a stronger lane, and downshift past a share of the
   monthly cap. Each result lands on its card as a comment that names the lane.
-- The builder is a separate small server. It runs a coding agent on the dev copy, saves
-  each change as a version, and has Promote and Back buttons for prod.
+- The builder is a separate small server for admins with two-step login. It runs a coding
+  agent on the dev copy. The change waits until you press Keep or Discard, and Promote and
+  Back control prod. Everything is written to an audit log.

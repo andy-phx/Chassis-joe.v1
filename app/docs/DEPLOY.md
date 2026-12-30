@@ -96,8 +96,27 @@ cannot break the builder. Only admins can sign in to it.
 - The chassis user needs permission to run the two restart commands, and write access to
   `/srv/chassis/dev/code` and `/srv/chassis/prod`.
 - The dev folder keeps its own versions in Git. The first prompt records the starting point.
-- This service lets a signed-in admin run a coding agent on the server. Put it behind
-  HTTPS, require two-step login, and consider limiting it to known addresses.
+- Only admins with two-step login get in. Every prompt and button press goes to
+  `/srv/chassis/builder-audit.log`. Make that file append-only (`chattr +a`) and include it
+  in the off-server backup.
+- The restart settings are plain commands, for example `sudo systemctl restart chassis@dev`.
+  They are run as a program with arguments, not through a shell, so they cannot hold
+  pipes or `&&`. Give the chassis user a sudoers rule for exactly those two commands.
+
+### Running the agent with as little power as possible (not yet done or tested)
+
+This is the most important hardening step. As written, the agent runs as the same user as
+the builder service, which can write to all of `/srv/chassis`. Before real use:
+
+1. Create a second user, `chassis-agent`, that can write to `/srv/chassis/dev/code` and
+   nothing else under `/srv/chassis`. It must not be able to read `/etc/chassis`, prod's
+   data or the backups.
+2. Set `CHASSIS_BUILDER_COMMAND` to start the agent as that user, for example through a
+   sudoers rule that lets the chassis user run only that one command as `chassis-agent`.
+   The agent's own key goes in that user's environment, not in builder.env.
+3. Limit what that user can reach on the network to the AI service it needs.
+4. In Caddy, limit the builder's name to your own addresses.
+5. Then repeat `tests/e2e/builder_check.py`'s steps by hand on the server.
 
 ## Rules that keep the back button working
 

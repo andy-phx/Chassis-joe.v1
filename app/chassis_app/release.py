@@ -15,6 +15,7 @@ Data is separate from code, so going back never loses cards.
 """
 import json
 import os
+import shlex
 import shutil
 import sqlite3
 import subprocess
@@ -62,8 +63,9 @@ def _switch(root, release_id):
 
 
 def _restart(restart_command):
+    """Run the restart command as a fixed program with arguments. No shell reads it."""
     if restart_command:
-        done = subprocess.run(restart_command, shell=True, capture_output=True, text=True)
+        done = subprocess.run(shlex.split(restart_command), capture_output=True, text=True)
         if done.returncode:
             raise ReleaseError(f"The restart command failed: {done.stderr.strip() or done.stdout.strip()}")
 

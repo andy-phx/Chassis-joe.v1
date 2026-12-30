@@ -58,11 +58,15 @@ def main():
     pid = root / "prod.pid"
     start = (f"cd {root}/prod/current && CHASSIS_DB={root}/prod/data/chassis.db CHASSIS_INSECURE_COOKIE=1 "
              f"nohup {sys.executable} -m chassis_app.cli serve --port {PROD_PORT} > {root}/prod.log 2>&1 & echo $! > {pid}")
-    restart = f"if [ -f {pid} ]; then kill $(cat {pid}) 2>/dev/null; sleep 0.3; fi; {start}"
+    script = root / "restart-prod.sh"
+    script.write_text(f"#!/bin/sh\nif [ -f {pid} ]; then kill $(cat {pid}) 2>/dev/null; sleep 0.3; fi\n{start}\n")
+    restart = f"sh {script}"   # a fixed program with one argument; no shell reads the command line
     first = release.promote(root, restart_command=restart)
     connection = db.connect(root / "prod" / "data" / "chassis.db"); db.init(connection)
-    ensure_person_card(connection, auth.create_person(connection, name="Avery Admin", email="avery@example.test", role="admin", password=PW),
-                       name="Avery Admin", email="avery@example.test", role_label="Member")
+    account = auth.create_person(connection, name="Avery Admin", email="avery@example.test", role="admin", password=PW)
+    ensure_person_card(connection, account, name="Avery Admin", email="avery@example.test", role_label="Member")
+    secret, _ = auth.two_step_start(connection, account)           # the builder only admits admins with two-step login
+    auth.two_step_confirm(connection, account, auth.totp_code(secret))
     for n in range(1, 4):
         store.put(connection, "records", f"venture-{n}", {"type": "venture", "title": f"Fictional venture {n}"}, store.SYSTEM)
     env = dict(os.environ, CHASSIS_DB=str(root / "prod" / "data" / "chassis.db"), CHASSIS_INSECURE_COOKIE="1", CHASSIS_ROOT=str(root),
@@ -80,13 +84,20 @@ def main():
             page.on("pageerror", lambda error: problems.append(f"script error: {error}"))
             page.goto(base + "/")
             page.fill("#email", "avery@example.test"); page.fill("#password", PW); page.click("#go")
+            page.wait_for_selector("#code", state="visible")
+            page.fill("#code", auth.totp_code(secret)); page.click("#go")
             page.wait_for_url(base + "/")
             page.wait_for_selector("#send:not([disabled])")
             page.fill("#prompt-text", "Add a Priority field to task cards, with High, Medium and Low.")
             page.click("#send")
-            results["builder_replied"] = wait_until(lambda: page.locator('.msg.builder[data-status="done"]').count() == 1)
-            results["reply_names_the_changed_file"] = "chassis_app/priority.py" in page.inner_text("#thread")
+            results["change_waits_for_review"] = wait_until(lambda: page.locator('.msg.builder[data-status="review"]').count() == 1 and page.locator("#review").is_visible())
+            results["review_names_the_changed_file"] = "chassis_app/priority.py" in page.inner_text("#review-files")
+            results["send_and_promote_locked_while_waiting"] = page.locator("#send").is_disabled() and page.locator("#promote").is_disabled()
             results["dev_changed"] = (code / "chassis_app" / "priority.py").exists()
+            if shots:
+                page.screenshot(path=os.path.join(shots, "builder-review.png"), full_page=True)
+            page.click("#keep")
+            results["keep_saves_a_version"] = wait_until(lambda: not page.locator("#review").is_visible() and page.inner_text("#dev-version") not in ("", "none yet"))
             results["prod_not_changed_yet"] = serving()["release"] == first["release"] and not (root / "prod" / "current" / "chassis_app" / "priority.py").exists()
             page.click("#promote")
             results["promote_switches_prod"] = wait_until(lambda: serving()["release"] != first["release"] and serving()["cards"] == 3, 25)
@@ -98,6 +109,8 @@ def main():
             results["back_returns_prod"] = wait_until(lambda: serving()["release"] == first["release"] and serving()["cards"] == 3, 25)
             results["prod_no_longer_has_the_change"] = not (root / "prod" / "current" / "chassis_app" / "priority.py").exists()
             results["builder_still_up_after_both"] = httpx.get(base + "/healthz", trust_env=False).status_code == 200 and promoted != first["release"]
+            log = [json.loads(line)["event"] for line in (root / "builder-audit.log").read_text().splitlines()]
+            results["audit_log"] = log == ["prompt", "change_waiting", "keep", "promote", "back"]
             page.click("#undo-dev")
             results["take_back_in_dev"] = wait_until(lambda: not (code / "chassis_app" / "priority.py").exists())
             browser.close()
