@@ -15,7 +15,7 @@ is only written or left out.
 | tests/ | The automated tests (made-up data). docs/STATUS.md has the current count and results. |
 | tests/e2e/ | Six checks that run the real thing: canvas in a browser, Manage page in a browser, builder chat in a browser, a release drill, an agent connector check, and (as root) the three server users |
 | deploy/ | Files for running it on a server (written, not yet run on a server) |
-| docs/ | STATUS.md and DEPLOY.md |
+| docs/ | DEVELOPER-BRIEF.md (start here if you are deploying), STATUS.md, and DEPLOY.md with the go-live safety checklist |
 
 ## Run it on your own computer
 

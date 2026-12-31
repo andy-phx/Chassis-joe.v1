@@ -6,6 +6,61 @@ Treat the unit files, the Caddyfile and the Dockerfile as a starting point to ch
 One part of the set-up did run: `deploy/setup-users.sh` and the permissions it sets, in
 `tests/e2e/users_check.py`, with real users on the build machine.
 
+## Go-live safety checklist
+
+Agreed with Andy on December 30, 2026. Andy is the user, with two teammates. He has chosen to
+ship now and work through kinks, with these protections in place. Tick every line before the
+Claude canvas stops being the live board.
+
+**Before anyone signs in**
+
+- [ ] HTTPS on a real name. The session cookie is only sent over HTTPS.
+- [ ] Only ports 22, 80 and 443 open. SSH by key only. Automatic security updates on.
+- [ ] The three server users are set up with `deploy/setup-users.sh`, and
+      `sudo python tests/e2e/users_check.py` passes on the server. Run it before go-live:
+      it ends any process the agent user has running.
+- [ ] Two-step login is on for every person (`CHASSIS_REQUIRE_TWO_STEP=1` once each has an
+      authenticator app).
+- [ ] **The builder and the dev copy are reachable only from Andy's own internet address.**
+      Both names in `deploy/Caddyfile` carry this limit; put his real address in. Everyone else
+      gets "not found" before a sign-in page. His home address can change, and he will want
+      the builder from his laptop and phone away from home, so a small private network (a VPN
+      such as Tailscale or WireGuard) with the limit set to that network is the better option.
+      The main app stays open to the internet behind sign-in.
+- [ ] The nightly backup timer is on, **a copy leaves the server every night**, and one restore
+      has been tried on the server (back up, restore into dev, compare counts).
+- [ ] Every AI key has a spending cap set at the provider. The coding agent has its own key in
+      `/etc/chassis/agent.env`, with its own cap.
+- [ ] An uptime check on `/healthz` from outside, and an alert if the newest backup is more than
+      a day old.
+- [ ] No resident names, addresses, phone numbers or job prices are imported or sent to an AI
+      service. Andy's rule.
+
+**The builder**
+
+- [ ] Only Andy has an admin login for now.
+- [ ] `CHASSIS_BUILDER_STOP` and `CHASSIS_BUILDER_UNLOCK` are set (see `deploy/env.example`),
+      and the four scripts in `/srv/chassis/bin` are owned by root.
+- [ ] One small change has gone end to end with the real coding agent: prompt, review, Keep,
+      Promote, Back.
+- [ ] The builder service is stopped when Andy is not using it
+      (`systemctl stop chassis-builder`). It only needs to run while he is building.
+
+**Cutover**
+
+- [ ] The seven checks in docs/STATUS.md (a to g) have been repeated on the server.
+- [ ] A fresh export from the Claude canvas is imported, and the counts match.
+- [ ] Only then does the team switch. Keep the Claude canvas untouched for a week as a fallback.
+
+**After go-live (not blocking)**
+
+- Limit where the coding agent can connect (parked decision in docs/STATUS.md).
+- Decide on the half-second restart gap (parked decision in docs/STATUS.md).
+- Two checks Andy and Claude agreed are worth adding, not built yet: a second model that reads
+  every change before Keep and says in plain words what it does, and the full test suite run
+  on Promote.
+- Connectors (for example Quo) as the first project made with the builder.
+
 ## Layout on the server
 
     /srv/chassis/venv/                 one Python environment for both copies
@@ -181,6 +236,8 @@ cannot break the builder. Only admins can sign in to it.
 - Failed sign-ins are written to the service log as `chassis.auth` warnings. Review them monthly.
 
 ## Before real people log in
+
+The go-live safety checklist at the top of this page is the full list. These are the points that were here before it was written:
 
 - HTTPS on a real name. The session cookie is only sent over HTTPS.
 - A restore test on the server: back up, restore into dev, compare counts. Restore checks
