@@ -1,0 +1,12 @@
+#!/bin/sh
+# Ends every process the agent user still has. Install as /srv/chassis/bin/stop-agent, owner root, mode 755.
+# The builder runs it as:  sudo -n -u chassis-agent /srv/chassis/bin/stop-agent
+# before every read of the dev folder (before a review is drawn, and again before Keep and Discard),
+# so nothing the agent left behind is still editing files. It does not depend on run-agent or
+# rebuild-page finishing cleanly: an agent that kills its own launcher is still stopped here.
+# "-1" means every process this user may signal, which is only chassis-agent's own. This script
+# runs as chassis-agent, so that is exactly the agent's processes and nothing else.
+kill -KILL -1 2>/dev/null
+sleep 0.2
+kill -KILL -1 2>/dev/null
+exit 0

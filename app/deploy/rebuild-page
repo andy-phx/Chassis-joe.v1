@@ -5,4 +5,7 @@
 set -eu
 umask 002
 cd /srv/chassis/dev/code/web
-exec timeout -k 10 300 /srv/chassis/venv/bin/python build.py
+status=0
+timeout -k 10 300 /srv/chassis/venv/bin/python build.py || status=$?
+kill -KILL -1 2>/dev/null || true     # the build script is the agent's to edit: stop anything it started
+exit "$status"

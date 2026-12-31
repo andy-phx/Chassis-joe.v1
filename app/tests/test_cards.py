@@ -286,3 +286,70 @@ def test_an_editor_cannot_bring_back_someone_elses_deleted_comment(app, admin, e
     mine_gone = editor.send("DELETE", "/api/docs/comments/c-mine").json()
     assert editor.send("POST", "/api/undo", {"seq": mine_gone["seq"]}).status_code == 200       # your own, yes
     assert admin.send("POST", "/api/undo", {"seq": gone["seq"]}).status_code == 200            # an admin, yes
+
+
+def test_a_removed_restricted_card_cannot_be_reopened_by_reusing_its_id(app, admin, editor):
+    """A reviewer made a new card with a removed restricted card's id and read its old comments and notes."""
+    restricted_setup(app, admin)
+    admin.send("DELETE", "/api/docs/records/init-private?expected_version=2")
+    again = editor.send("PUT", "/api/docs/records/init-private", {"data": {"type": "initiative", "title": "Mine now", "parent": "venture-cedar"}})
+    assert again.status_code == 404
+    read = everything_an_editor_can_read(editor)
+    assert "SECRET" not in read and "init-private" not in read          # sync does not hand out the id either
+    assert editor.send("PUT", "/api/docs/comments/c-new", {"data": {"card_id": "init-private", "text": "hello"}}).status_code == 404
+    assert admin.send("PUT", "/api/docs/records/init-private", {"data": {"type": "initiative", "title": "Back, by an admin", "sensitivity": "restricted"}}).status_code == 200
+
+
+def test_search_results_say_nothing_about_cards_you_cannot_see(app, admin, editor):
+    """A reviewer read a restricted card's text letter by letter from how many results came back."""
+    for n in range(30):
+        put(editor, f"task-{n:02d}", type="task", title=f"Task {n:02d} alpha")
+    without = [hit["id"] for hit in editor.get("/api/search", params={"q": "alpha"}).json()["hits"]]
+    put(admin, "aaa-private", title="alpha secret", sensitivity="restricted")       # sorts first, matches the search
+    with_it = [hit["id"] for hit in editor.get("/api/search", params={"q": "alpha"}).json()["hits"]]
+    assert with_it == without and len(with_it) == 25
+    assert editor.get("/api/search", params={"q": "alpha secret"}).json()["hits"] == []
+    from fastapi.testclient import TestClient
+    key = admin.send("POST", "/api/admin/agents", {"name": "Hermes"}).json()["key"]
+    agent_hits = [card["id"] for card in TestClient(app, headers={"Authorization": f"Bearer {key}"}).get("/api/agent/search", params={"q": "alpha"}).json()["cards"]]
+    assert agent_hits == without
+
+
+def test_everything_under_or_linked_to_a_restricted_card_is_closed_too(app, admin, editor):
+    """A reviewer read Homer chats and sticky notes on a restricted venture, and the cards under a restricted card."""
+    from fastapi.testclient import TestClient
+    put(admin, "venture-quiet", title="Quiet venture", notes="VENTURE-SECRET")
+    put(admin, "init-under", type="initiative", title="UNDER-SECRET", parent="venture-quiet", venture="venture-quiet")
+    put(admin, "task-deep", type="task", title="DEEP-SECRET", parent="init-under", venture="venture-quiet")
+    admin.send("PUT", "/api/docs/board_items/note-1", {"data": {"kind": "note", "scope": "venture-quiet", "text": "STICKY-SECRET"}})
+    admin.send("PUT", "/api/docs/homer_messages/hm-1", {"data": {"scope": "venture-quiet", "role": "user", "text": "HOMER-SECRET"}})
+    admin.send("PUT", "/api/docs/homer_summaries/venture-quiet", {"data": {"scope": "venture-quiet", "text": "SUMMARY-SECRET"}})
+    admin.send("PATCH", "/api/docs/records/venture-quiet", {"changes": {"sensitivity": "Restricted."}, "expected_version": 1})
+    admin.send("PATCH", "/api/docs/homer_messages/hm-1", {"changes": {"text": "HOMER-SECRET edited after"}})
+    read = " ".join(editor.get(path).text for path in ("/api/sync", "/api/docs/records", "/api/docs/board_items", "/api/docs/homer_messages",
+                                                         "/api/docs/homer_summaries", "/api/history?limit=500", "/api/search?q=secret"))
+    assert "SECRET" not in read
+    for path in ("/api/docs/records/init-under", "/api/docs/records/task-deep", "/api/docs/board_items/note-1", "/api/docs/homer_summaries/venture-quiet"):
+        assert editor.get(path).status_code == 404
+    assert editor.send("PATCH", "/api/docs/board_items/note-1", {"changes": {"text": "x"}}).status_code == 404
+    assert editor.send("PUT", "/api/docs/board_items/note-2", {"data": {"kind": "note", "scope": "venture-quiet", "text": "x"}}).status_code == 404
+    assert editor.send("PUT", "/api/docs/records/task-new", {"data": {"type": "task", "title": "x", "parent": "init-under"}}).status_code in (400, 404)
+    key = admin.send("POST", "/api/admin/agents", {"name": "Hermes"}).json()["key"]
+    hermes = TestClient(app, headers={"Authorization": f"Bearer {key}"})
+    assert "SECRET" not in hermes.get("/api/agent/cards").text and hermes.get("/api/agent/cards/task-deep").status_code == 404
+    assert "STICKY-SECRET" in admin.get("/api/docs/board_items").text and "DEEP-SECRET" in admin.get("/api/sync").text
+
+
+def test_deeply_nested_data_is_refused_before_it_can_break_sync(admin, editor):
+    """A reviewer nested a sticky note 1,000 levels deep; sync and history then failed for everyone."""
+    deep = "x"
+    for _ in range(40):
+        deep = {"a": deep}
+    assert editor.send("PUT", "/api/docs/board_items/note-deep", {"data": {"kind": "note", "text": "t", "extra": deep}}).status_code == 400
+    raw = '{"data": {"kind": "note", "extra": ' + "[" * 1200 + "]" * 1200 + "}}"
+    reply = editor.client.put("/api/docs/board_items/note-deeper", content=raw, headers={"X-Chassis-CSRF": editor.csrf, "Content-Type": "application/json"})
+    assert reply.status_code == 400
+    shallow = {"a": {"b": {"c": [1, 2, {"d": "fine"}]}}}
+    assert editor.send("PUT", "/api/docs/board_items/note-ok", {"data": {"kind": "note", "text": "t", "extra": shallow}}).status_code == 200
+    for who in (admin, editor):
+        assert who.get("/api/sync").status_code == 200 and who.get("/api/history").status_code == 200

@@ -97,6 +97,16 @@ def get_settings(connection):
 
 
 def validate(settings):
+    """Check settings before they are saved. Settings of the wrong shape are a plain refusal, never a crash."""
+    try:
+        return _validate(settings)
+    except LaneError:
+        raise
+    except (TypeError, AttributeError, KeyError, ValueError, IndexError) as exc:
+        raise LaneError("Those lane settings are not in the right shape.") from exc
+
+
+def _validate(settings):
     """Check settings before they are saved, and return a clean copy."""
     lanes, seen = [], set()
     for lane in settings.get("lanes") or []:

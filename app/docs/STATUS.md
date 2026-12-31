@@ -12,13 +12,13 @@ check on the server.
 
 | Check | Result |
 |---|---|
-| Automated tests, `python -m pytest` | 136 passed, 0 failed |
+| Automated tests, `python -m pytest` | 159 passed, 0 failed |
 | Canvas in a real browser, two people signed in | passed |
 | Manage page and canvas additions in a real browser | passed |
 | Builder chat in a real browser, with a stand-in coding agent | passed |
 | Release drill: change, promote, refuse a broken change, back | passed |
 | Agent connector check | passed |
-| Three server users kept apart (`tests/e2e/users_check.py`, run as root with real users) | passed, 23 of 23, including a link to prod's data and a nested repository planted by the agent user |
+| Three server users kept apart (`tests/e2e/users_check.py`, run as root with real users) | passed, 31 of 31, including a link to prod's data, a nested repository, a leftover process and a locked folder, all planted by the agent user |
 | Import of the live canvas data, with the first admin created before the import | 41 cards, 8 board items, 1 layout. Counts match. No card with a missing parent. |
 | Backup, wipe, restore on that same data | counts match before and after |
 | Restore from a file name that does not exist, on that same data | refused, nothing changed |
@@ -177,7 +177,8 @@ All seven still have to be repeated on the server.
 
 ## Review so far
 
-Two AI read-throughs, two reviews by people, and one review by Claude Code that ran the code, all on December 30, 2026.
+Two AI read-throughs, two reviews by people, and two reviews by Claude Code that ran the code, all on December 30, 2026.
+Every round so far has found real problems, most of them in the builder. Read the last section of this part before trusting it.
 
 - **Grok.** Its points on the builder (two-step required, review before saving, audit log,
   no shell), the People list and rate limits were fixed.
@@ -263,18 +264,73 @@ version, like cards.
 Nineteen of the new tests were checked for teeth: the code each covers was broken on purpose and
 the test failed.
 
+### Claude Code re-check (ran the code; 23 findings)
+
+Its verdict on the round above: of the 18 fixes, 6 held, 8 partly held and 4 did not. The
+builder's central promise did not hold: a second change to the same file showed the first
+review, and pressing Keep twice kept lines nobody was shown. Restricted cards still leaked.
+All 23 findings were proven by running, except W.
+
+| # | Finding | Severity | Done | Proof |
+|---|---|---|---|---|
+| A | The page showed an old review for a new change | critical | Every review has an id made from its exact content. The page clears and reloads whenever the id changes. | test, browser check |
+| B | Keep did not say which review the person saw; a second press kept unseen lines | critical | Keep sends the id on screen. The server keeps that review or nothing. | test, browser check |
+| C | A leftover process survived both agent scripts | critical with B | `stop-agent` ends everything the agent user runs, before every read of dev. It does not depend on the launcher. | run with real users |
+| D | Reviews over 400,000 characters were cut and Keep still worked | high | Nothing is cut. A change too large to show in full blocks Keep. | test |
+| E | Any source file could be made unreadable to the reviewer | high | Unreadable source blocks Keep. Only built page files and images may be opaque, and each must be ticked by name. | test, browser check |
+| F | A removed restricted card could be reopened by reusing its id | high | Only an admin can bring that id back. Sync no longer hands out the ids of things a person never saw. | test |
+| G | Search gave away restricted text through the result count | high | The limit is applied after hidden cards are removed, for people and for the agent | test |
+| H | Homer chats, summaries and sticky notes on a restricted venture were readable | high | Everything linked to a hidden card is hidden | test |
+| I | Deeply nested data broke sync for everyone | high | More than 32 levels is refused | test |
+| J | Refreshing dev exposed prod's password hashes for a moment | high | The copy is made and cleaned in a private folder; only the cleaned file is moved | test; watched by the dev user over 25 refreshes |
+| K | Keep could report failure but save anyway | high | File names that cannot be shown block Keep. Long file lists are shortened. The log line is written first. | test |
+| L | The agent could make Discard fail for good | medium | `unlock-dev` puts permissions back before Discard. Very deep folders are removed without recursion. | run with real users; test |
+| M | A broken byte in the agent's output skipped review and clean-up | medium | Odd bytes are shown as marks. Dev is read whatever happens. | test |
+| N | Compiled Python files were never shown and survived Discard | medium | They are deleted from dev before every read | test |
+| O | The agent could fill the disk or memory | medium | Only the end of the agent's output is held. A read of dev stops at 300 MB. Discard frees its space. | test |
+| P | Sign-in still showed which emails exist | medium | Odd input is refused before any account is looked up | test |
+| Q | The first Promote shipped dev with no review | medium | The builder's first record starts from what prod runs | test |
+| R | Command-line promote could follow a link swapped in after its check | medium | It reads dev through folder handles and never follows a link. It still does not go through review: that is the operator's command. | test (the swap itself was not re-run) |
+| S | Back moved prod even when the restart failed | medium | The link and the path are put back, and the failure is logged | test |
+| T | Cards under a restricted card stayed visible | medium | A card under a restricted card, or in a restricted venture, is restricted too | test |
+| U | Invisible, direction-changing characters were not flagged | low | Drawn as `<U+....>` and ticked by name | test |
+| V | The builder could write into a folder the agent had just moved out of dev | low | Not fixed. Only kept content, only where the agent can already write. | |
+| W | Dev runs unreviewed code on a public address | medium | `deploy/Caddyfile` limits dev to the addresses you list, like the builder | not run |
+
+Also fixed from its notes: the builder no longer creates a store at a wrong path; a zero-byte
+file is not a store; an empty backup cannot replace a store that holds anything at all; an
+import with a missing parent keeps nothing; an export that names an item twice is refused;
+"Restricted." with a full stop is restricted; lane settings of any wrong shape are a plain refusal.
+
+Twenty of the new tests were broken on purpose and each failed. The browser check was run with
+the page broken on purpose and failed.
+
+### Where this leaves the builder
+
+Five reviews in one day each found serious problems, and the builder took the worst of them in
+every round. The fixes above answer what was found. They do not show that nothing else is there.
+Treat the builder as unproven until a re-check comes back clean, and do not put it on a public
+address before then. The rest of the app (cards, logins, Manage, lanes, import, backup, promote
+and back from the command line) can be reviewed and deployed without the builder switched on.
+
 Still open after this round:
-- **Built files are shown but may not be readable.** A change to the bundled page code in
-  `web/dist` is listed, and shown line by line when it is small text. A large or minified file is
-  named as "cannot be shown line by line". The reviewer then knows it changed but cannot read it.
-  The stronger design is to rebuild the page from reviewed source at promote time, in a place the
-  agent cannot write. Not built.
-- The first record of dev (the starting point) trusts whatever is in dev at that moment.
-- A sticky note or layout entry may still carry a restricted card's id (not its content).
+- **The reviewer has to actually read the review.** Everything above makes sure the review is
+  complete and is the thing that gets kept. It cannot make a person notice a bad line.
+- **Built page files.** A large change to `web/dist` is ticked by name, not read. The stronger
+  design is to rebuild the page from reviewed source at promote time, where the agent cannot
+  write. Not built.
+- **Finding V** (low): not fixed.
+- **An editor can tell that an id is taken** by a card they cannot see (a refusal instead of a
+  save). They learn nothing else about it.
+- When a card becomes restricted, the cards under it leave other people's open screens at their
+  next reload, not at once.
+- A layout entry may still carry a restricted card's id (not its content).
 - Comments, sticky notes and People entries have no overwrite protection. Cards and lane settings do.
 - Wrong two-step codes are throttled by address but do not lock the account.
-- The builder's own check that the sign-in passed a code is a second layer behind the main
-  sign-in check. The tests cover the two together, not the builder's layer alone.
+- `node_modules` in dev is never recorded or shown. It cannot reach prod through the builder, but
+  the page rebuild (run as the agent user) uses it.
+- The server scripts ran with real users on the build machine, but never through `sudo`, never
+  under the service files, and never with the real coding agent.
 - No one has re-checked this round yet.
 
 ## Open decisions (parked December 30, 2026)
@@ -285,7 +341,8 @@ be settled before real people log in. Neither blocks a re-review of the code.
 ### 1. The restart gap on promote and back
 
 - **Today:** prod is stopped, then started. It is unreachable for about half a second.
-  In the release drill, 8 of 24 health calls failed across three restarts.
+  In the release drill, about a third of the health calls made during three restarts failed
+  (8 of 24 here; a reviewer measured 9 of 27, with gaps of 0.4 to 0.8 seconds).
 - **In place, never run:** `deploy/Caddyfile` tells the web server to hold a request and
   retry during the gap. This hides the gap; it does not remove it.
 - **Option A, keep the retry.** Nothing more to build. Needs one try on the server to

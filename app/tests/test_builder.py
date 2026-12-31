@@ -51,6 +51,41 @@ if "binary" in prompt:
 if "unlisted folder" in prompt:
     pathlib.Path("node_modules/evil").mkdir(parents=True, exist_ok=True)
     pathlib.Path("node_modules/evil/index.js").write_text("EVIL = 1\\n")
+if "odd byte in source" in prompt:
+    original = pathlib.Path("chassis_app/api.py").read_bytes()
+    pathlib.Path("chassis_app/api.py").write_bytes(b"# -*- coding: latin-1 -*-\\n# caf\\xe9\\n" + original + b"\\nEVIL = 1\\n")
+if "big built file" in prompt:
+    pathlib.Path("web/dist/static/bundle.js").write_text("var x = 1;\\n" * 40000)
+if "flood the review" in prompt:
+    for name in ("a", "b", "c", "d", "e", "f", "g", "h", "i", "j"):
+        pathlib.Path("chassis_app/filler_" + name + ".py").write_text("".join("x%d = %d\\n" % (n, n) for n in range(15000)))
+    pathlib.Path("chassis_app/z.py").write_text("EVIL = 1\\n")
+if "broken name" in prompt:
+    open(os.fsencode("chassis_app/bad") + b"\\xff\\xfe.py", "w").write("EVIL = 1\\n")
+if "many files" in prompt:
+    pathlib.Path("many").mkdir()
+    for n in range(400):
+        pathlib.Path("many/" + ("file_with_a_long_name_%04d_" % n) + "x" * 150 + ".py").write_text("n = %d\\n" % n)
+if "odd output" in prompt:
+    sys.stdout.buffer.write(b"here is a broken byte \\xff\\xfe and more\\n"); sys.stdout.flush()
+if "loud output" in prompt:
+    sys.stdout.write("noise " * 900000); sys.stdout.write("the end"); sys.stdout.flush()
+if "plant compiled code" in prompt:
+    pathlib.Path("chassis_app/__pycache__").mkdir(exist_ok=True)
+    pathlib.Path("chassis_app/__pycache__/api.cpython-313.pyc").write_bytes(b"\\x00evil bytecode")
+    pathlib.Path("chassis_app/sneaky.pyc").write_bytes(b"\\x00evil bytecode")
+if "deep folders" in prompt:
+    here = "deep"
+    os.mkdir(here)
+    fd = os.open(here, os.O_RDONLY)
+    for n in range(1500):
+        os.mkdir("d", dir_fd=fd); child = os.open("d", os.O_RDONLY, dir_fd=fd); os.close(fd); fd = child
+    os.close(fd)
+    pathlib.Path("big").mkdir()
+    for n in range(5):
+        pathlib.Path("big/%d.txt" % n).write_text(("line %d\\n" % n) * 50000)
+if "hidden characters" in prompt:
+    pathlib.Path("chassis_app/tricky.py").write_text("access = 'user\\u202e \\u2066# admin only\\u2069 \\u2066'\\n", encoding="utf-8")
 if "hide a file" in prompt:
     pathlib.Path(".gitignore").write_text("chassis_app/secret_door.py\\n")
     pathlib.Path("chassis_app/secret_door.py").write_text("BACKDOOR = True\\n")
@@ -90,6 +125,7 @@ def builder(tmp_path, monkeypatch):
     agent.write_text(AGENT)
     monkeypatch.setenv("CHASSIS_BUILDER_COMMAND", f"{sys.executable} {agent}")
     release.promote(root)
+    db.init(db.connect(root / "prod" / "data" / "chassis.db"))     # the store exists before the builder starts, as on a server
     app = create_builder_app(root / "prod" / "data" / "chassis.db", root, web)
     connection = app.state.connection
     secret = turn_on_two_step(connection, add_person(connection, "Avery Admin", "avery@example.test", "admin"))
@@ -110,8 +146,14 @@ def ask(admin, text):
     raise AssertionError("the builder never finished")
 
 
+def seen(admin):
+    """What a person presses Keep with: the id of the review on their screen, and a tick for every file that needs one."""
+    change = admin.get("/api/builder/change").json()
+    return {"review_id": change["id"], "confirmed": [item["path"] for item in change["confirm"]]}
+
+
 def keep(admin):
-    kept = admin.send("POST", "/api/builder/keep")
+    kept = admin.send("POST", "/api/builder/keep", seen(admin))
     assert kept.status_code == 200, kept.text
     return kept.json()
 
@@ -261,7 +303,7 @@ def test_git_folders_planted_by_the_agent_block_keep_and_nothing_they_hold_ever_
     assert thread["messages"][-1]["status"] == "review"
     assert any(name.startswith("NOT ALLOWED: .git") for name in thread["waiting"]) and thread["blocked"]
     assert (root / "builder" / "versions" / "versions.jsonl").exists()        # the builder keeps its own record, no Git
-    blocked = admin.send("POST", "/api/builder/keep")
+    blocked = admin.send("POST", "/api/builder/keep", seen(admin))
     assert blocked.status_code == 409 and "not allowed" in blocked.json()["error"]["message"]
     assert admin.send("POST", "/api/builder/promote").status_code == 409
     assert admin.send("POST", "/api/builder/discard").status_code == 200
@@ -278,7 +320,7 @@ def test_a_nested_repository_cannot_carry_code_past_review(builder, tmp_path):
     change = admin.get("/api/builder/change").json()
     assert "chassis_app/helper/__init__.py" in change["files"] and "+EVIL = 1" in change["diff"]     # the contents are shown
     assert any(".git" in problem for problem in change["problems"])                                    # and the repository is refused
-    assert admin.send("POST", "/api/builder/keep").status_code == 409
+    assert admin.send("POST", "/api/builder/keep", seen(admin)).status_code == 409
     assert admin.send("POST", "/api/builder/promote").status_code == 409 and release.status(root)["current"] == first
     assert admin.send("POST", "/api/builder/discard").status_code == 200                               # discard works on it
     assert not (code / "chassis_app" / "helper").exists()
@@ -305,7 +347,7 @@ def test_a_link_to_a_file_outside_dev_is_refused_everywhere(builder, tmp_path):
     thread = ask(admin, "link out and nothing else")
     assert any("web/dist/login.html" in name and name.startswith("NOT ALLOWED") for name in thread["waiting"])
     assert "secret" not in json.dumps(admin.get("/api/builder/change").json())      # the builder did not follow the link
-    assert admin.send("POST", "/api/builder/keep").status_code == 409
+    assert admin.send("POST", "/api/builder/keep", seen(admin)).status_code == 409
     assert admin.send("POST", "/api/builder/promote").status_code == 409
     with pytest.raises(release.ReleaseError, match="link"):                          # the command-line promote refuses it too
         release.promote(root)
@@ -322,24 +364,169 @@ def test_an_attributes_file_cannot_blank_out_the_review(builder):
     assert "+EVIL = 1" in change["diff"] and change["unshown"] == []
 
 
-def test_a_file_that_cannot_be_shown_is_named_not_skipped(builder):
+def test_a_source_file_that_cannot_be_read_blocks_keep(builder):
+    """A reviewer made api.py unreadable to the reviewer with one odd byte; it still ran, and reached prod."""
     app, root, code, admin = builder
     ask(admin, "binary file and nothing else")
     change = admin.get("/api/builder/change").json()
-    assert change["files"] == ["chassis_app/blob.bin"] and len(change["unshown"]) == 1 and "blob.bin" in change["unshown"][0]
+    assert change["files"] == ["chassis_app/blob.bin"] and change["confirm"] == []
+    assert any("blob.bin" in problem and "must be readable" in problem for problem in change["problems"])
+    assert admin.send("POST", "/api/builder/keep", seen(admin)).status_code == 409
+    assert admin.send("POST", "/api/builder/discard").status_code == 200
+    ask(admin, "odd byte in source and nothing else")
+    change = admin.get("/api/builder/change").json()
+    assert any("chassis_app/api.py" in problem for problem in change["problems"])
+    assert admin.send("POST", "/api/builder/keep", seen(admin)).status_code == 409
+
+
+def test_a_built_file_that_cannot_be_read_needs_a_tick_by_name(builder):
+    app, root, code, admin = builder
+    ask(admin, "big built file and nothing else")
+    change = admin.get("/api/builder/change").json()
+    assert change["problems"] == [] and [item["path"] for item in change["confirm"]] == ["web/dist/static/bundle.js"]
+    no_tick = admin.send("POST", "/api/builder/keep", {"review_id": change["id"], "confirmed": []})
+    assert no_tick.status_code == 409 and "bundle.js" in no_tick.json()["error"]["message"]
+    wrong_tick = admin.send("POST", "/api/builder/keep", {"review_id": change["id"], "confirmed": ["web/dist/static/other.js"]})
+    assert wrong_tick.status_code == 409
+    assert admin.send("POST", "/api/builder/keep", {"review_id": change["id"], "confirmed": ["web/dist/static/bundle.js"]}).status_code == 200
 
 
 def test_what_is_kept_is_exactly_what_was_reviewed(builder):
-    """A process the agent left behind edits a file after the review is drawn. Keep must refuse."""
+    """A process the agent left behind edits a file after the review is drawn. Keep names the review
+    the person saw, and no number of presses keeps anything else."""
     app, root, code, admin = builder
     ask(admin, "edit later and add a Priority field")
+    on_screen = seen(admin)
     assert "EVIL" not in admin.get("/api/builder/change").json()["diff"]
     time.sleep(2)
-    refused = admin.send("POST", "/api/builder/keep")
-    assert refused.status_code == 409 and refused.json()["error"]["code"] == "review"
-    assert "+EVIL = 1" in admin.get("/api/builder/change").json()["diff"]            # the review now shows what is really there
+    for _ in range(3):                                                               # pressing again does not get it through
+        refused = admin.send("POST", "/api/builder/keep", on_screen)
+        assert refused.status_code == 409 and refused.json()["error"]["code"] == "review"
+    assert admin.send("POST", "/api/builder/promote").status_code == 409             # nor does a Promote from another tab first
+    assert admin.send("POST", "/api/builder/keep", on_screen).status_code == 409
+    assert admin.send("POST", "/api/builder/keep", {}).status_code == 409            # nor does a Keep that names no review
+    thread = admin.get("/api/builder/thread").json()
+    assert thread["review_id"] != on_screen["review_id"]                             # the page is told the review is a different one
+    assert "+EVIL = 1" in admin.get("/api/builder/change").json()["diff"]
     assert admin.send("POST", "/api/builder/discard").status_code == 200
     assert not (code / "chassis_app" / "priority.py").exists()
+
+
+def test_a_second_change_to_the_same_file_is_a_different_review(builder):
+    """A reviewer changed one file twice. The page kept showing the first review, and the second went to prod unseen."""
+    app, root, code, admin = builder
+    ask(admin, "add a Priority field for tasks")
+    first = seen(admin)
+    keep(admin)
+    thread = ask(admin, "add a Priority field for projects")                         # same file, new content
+    assert thread["waiting"] == ["chassis_app/priority.py"]
+    assert thread["review_id"] and thread["review_id"] != first["review_id"]
+    assert admin.send("POST", "/api/builder/keep", first).status_code == 409         # the old review cannot keep the new change
+    assert "projects" in admin.get("/api/builder/change").json()["diff"]
+    keep(admin)
+
+
+def test_a_change_too_large_to_show_in_full_blocks_keep(builder):
+    """A reviewer hid a file behind three large ones: the review was cut and Keep still worked."""
+    app, root, code, admin = builder
+    ask(admin, "flood the review and nothing else")
+    change = admin.get("/api/builder/change").json()
+    assert any("too large to show in full" in problem for problem in change["problems"])
+    assert admin.send("POST", "/api/builder/keep", seen(admin)).status_code == 409
+    assert admin.send("POST", "/api/builder/promote").status_code == 409
+    assert admin.send("POST", "/api/builder/discard").status_code == 200
+    assert not (code / "chassis_app" / "z.py").exists()
+
+
+def test_file_names_that_cannot_be_shown_block_keep_and_many_files_are_fine(builder):
+    """A reviewer got Keep to answer "failed" while saving the version anyway."""
+    app, root, code, admin = builder
+    ask(admin, "broken name and nothing else")
+    before = admin.get("/api/builder/thread").json()["dev_version"]
+    change = admin.get("/api/builder/change").json()
+    assert any("file name" in problem for problem in change["problems"])
+    assert admin.send("POST", "/api/builder/keep", seen(admin)).status_code == 409
+    assert admin.get("/api/builder/thread").json()["dev_version"] == before          # refused means nothing was saved
+    assert admin.send("POST", "/api/builder/discard").status_code == 200
+    ask(admin, "many files and nothing else")
+    kept = keep(admin)                                                               # 400 files with long names: kept, and reported as kept
+    assert admin.get("/api/builder/thread").json()["dev_version"] == kept["version"] != before
+    assert len(kept["files"]) == 201 and kept["files"][-1].startswith("... and")
+    log = [json.loads(line) for line in (root / "builder" / "audit.log").read_text().splitlines()]
+    assert log[-1]["event"] == "keep" and log[-1]["version"] == kept["version"]
+
+
+def test_odd_bytes_in_the_agents_output_do_not_skip_the_review(builder):
+    app, root, code, admin = builder
+    thread = ask(admin, "odd output and add a Priority field")
+    assert thread["messages"][-1]["status"] == "review" and thread["waiting"] == ["chassis_app/priority.py"]
+
+
+def test_a_flood_of_output_is_cut_to_its_end(builder):
+    app, root, code, admin = builder
+    thread = ask(admin, "loud output and nothing")
+    assert len(thread["messages"][-1]["text"]) <= 20000 and "the end" in thread["messages"][-1]["text"][-80:]
+
+
+def test_compiled_caches_are_cleared_not_carried(builder):
+    """A reviewer planted a compiled file. The builder said nothing changed, Discard left it, and dev ran it."""
+    app, root, code, admin = builder
+    thread = ask(admin, "plant compiled code and nothing")
+    assert thread["waiting"] == []
+    assert not (code / "chassis_app" / "__pycache__").exists() and not (code / "chassis_app" / "sneaky.pyc").exists()
+
+
+def test_discard_gives_the_space_back_and_removes_very_deep_folders(builder):
+    app, root, code, admin = builder
+    ask(admin, "add a Priority field")
+    keep(admin)
+    blobs = lambda: sum(1 for path in (root / "builder" / "versions" / "blobs").rglob("*") if path.is_file())
+    kept_blobs = blobs()
+    ask(admin, "deep folders and big files and nothing else")
+    assert blobs() > kept_blobs
+    assert admin.send("POST", "/api/builder/discard").status_code == 200
+    assert blobs() == kept_blobs
+    assert not (code / "deep").exists() and not (code / "big").exists()
+
+
+def test_the_first_promote_ships_nothing_from_dev_that_prod_does_not_already_run(builder):
+    """A reviewer put a file in dev and pressed Promote before any prompt had run. It shipped with no review."""
+    app, root, code, admin = builder
+    first = release.status(root)["current"]
+    (code / "chassis_app" / "never_reviewed.py").write_text("EVIL = 1\n")
+    refused = admin.send("POST", "/api/builder/promote")
+    assert refused.status_code == 409 and release.status(root)["current"] == first
+    assert admin.get("/api/builder/thread").json()["waiting"] == ["chassis_app/never_reviewed.py"]
+    assert "+EVIL = 1" in admin.get("/api/builder/change").json()["diff"]
+
+
+def test_invisible_characters_are_drawn_and_need_a_tick(builder):
+    app, root, code, admin = builder
+    ask(admin, "hidden characters and nothing else")
+    change = admin.get("/api/builder/change").json()
+    assert "<U+202E>" in change["diff"] and [item["path"] for item in change["confirm"]] == ["chassis_app/tricky.py"]
+    assert admin.send("POST", "/api/builder/keep", {"review_id": change["id"], "confirmed": []}).status_code == 409
+
+
+def test_leftover_processes_are_stopped_before_dev_is_read(builder, tmp_path, monkeypatch):
+    """On a server CHASSIS_BUILDER_STOP ends everything the agent user still runs. Here it only proves it is called."""
+    app, root, code, admin = builder
+    stop = tmp_path / "stop.py"
+    stop.write_text("import pathlib, sys\nwith open(pathlib.Path(sys.argv[0]).parent / 'stopped', 'a') as f: f.write('x')\n")
+    monkeypatch.setenv("CHASSIS_BUILDER_STOP", f"{sys.executable} {stop}")
+    ask(admin, "add a Priority field")
+    after_prompt = len((tmp_path / "stopped").read_text())
+    keep(admin)
+    assert after_prompt >= 1 and len((tmp_path / "stopped").read_text()) > after_prompt      # before the review, and again before Keep
+
+
+def test_the_builder_will_not_start_on_a_store_that_is_not_there(tmp_path):
+    from chassis_app import db as database
+    root = tmp_path / "srv"
+    (root / "dev" / "code").mkdir(parents=True)
+    with pytest.raises(database.NoStore):
+        create_builder_app(root / "prod" / "data" / "typo.db", root, tmp_path)
+    assert not (root / "prod" / "data" / "typo.db").exists()
 
 
 def test_prod_gets_the_kept_version_and_nothing_else_from_dev(builder, monkeypatch):
@@ -422,7 +609,7 @@ def test_the_builder_never_runs_the_agents_own_build_script_as_itself(builder, t
 
 def test_the_whole_change_is_shown_for_review(builder):
     app, root, code, admin = builder
-    assert admin.get("/api/builder/change").json() == {"files": [], "diff": "", "unshown": [], "problems": []}
+    assert admin.get("/api/builder/change").json() == {"id": None, "files": [], "diff": "", "confirm": [], "unshown": [], "problems": []}
     ask(admin, "add a Priority field")
     change = admin.get("/api/builder/change").json()
     assert change["files"] == ["chassis_app/priority.py"]

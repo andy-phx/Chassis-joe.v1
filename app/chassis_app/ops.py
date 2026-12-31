@@ -25,11 +25,13 @@ def read_export(path):
             doc_id = (doc.get("id") if isinstance(doc, dict) else None) or data.get("id")
             if not doc_id:
                 raise ValueError(f"An item in {name} has no id.")
+            if str(doc_id) in {seen_id for seen_id, _ in cleaned[name]}:
+                raise ValueError(f"The export holds {name}/{doc_id} twice. Nothing was imported.")
             cleaned[name].append((str(doc_id), data))
     return cleaned
 
 
-def import_export(connection, path, *, allow_existing=False):
+def import_export(connection, path, *, allow_existing=False, allow_missing_parents=False):
     """Load an export into an empty store and return the counts written per collection."""
     export = read_export(path)
     # People entries made when the first admin signed up do not count: the board itself must be empty.
@@ -50,7 +52,9 @@ def import_export(connection, path, *, allow_existing=False):
                 except store.StoreError as exc:
                     raise ValueError(f"{name}/{doc_id} could not be imported: {exc}. Nothing was imported.") from exc
             counts[name] = len(export[name])
-    problems = verify_cards(connection)
+        problems = verify_cards(connection)
+        if problems and not allow_missing_parents:   # still inside the write: nothing is kept
+            raise ValueError("Nothing was imported. These cards point at a parent that is not in the export: " + "; ".join(problems[:10]))
     return counts, problems
 
 
@@ -123,9 +127,11 @@ def _check_backup(path):
 
 
 def _cards_in(path):
+    """How much a store holds: every item on the board, plus every login."""
     look = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     try:
-        return look.execute("SELECT COUNT(*) FROM docs WHERE collection = 'records' AND deleted = 0").fetchone()[0]
+        return (look.execute("SELECT COUNT(*) FROM docs WHERE deleted = 0").fetchone()[0]
+                + look.execute("SELECT COUNT(*) FROM accounts").fetchone()[0])
     except sqlite3.DatabaseError:
         return 0
     finally:
@@ -144,7 +150,7 @@ def restore(backup_file, db_file, *, allow_empty=False):
     backup_file, db_file = Path(backup_file), Path(db_file)
     _check_backup(backup_file)
     if not allow_empty and db_file.is_file() and _cards_in(backup_file) == 0 and _cards_in(db_file) > 0:
-        raise RuntimeError("That backup holds no cards and the store does. Nothing was changed. (Use --allow-empty if you mean it.)")
+        raise RuntimeError("That backup is empty and the store is not. Nothing was changed. (Use --allow-empty if you mean it.)")
     db_file.parent.mkdir(parents=True, exist_ok=True)
     staged = db_file.with_name(db_file.name + ".restoring")
     staged.unlink(missing_ok=True)

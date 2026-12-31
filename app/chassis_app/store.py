@@ -39,26 +39,74 @@ class Actor:
 SYSTEM = Actor("system", "System", "system")
 
 
+MAX_DEPTH = 32   # how deep an item's fields may nest. Deeper than this cannot be sent back to a browser safely.
+
+
+def _too_deep(value, limit=MAX_DEPTH):
+    """True if lists and named fields nest deeper than the limit. Walks without recursion."""
+    stack = [(value, 1)]
+    while stack:
+        item, depth = stack.pop()
+        if isinstance(item, (dict, list)):
+            if depth > limit:
+                return True
+            stack.extend((child, depth + 1) for child in (item.values() if isinstance(item, dict) else item))
+    return False
+
+
 def is_restricted(data):
-    """A card marked restricted is for admins only. Capital letters and spaces do not change that."""
-    return isinstance(data, dict) and str(data.get("sensitivity") or "").strip().lower() == "restricted"
+    """A card marked restricted is for admins only. Capital letters, spaces and punctuation do not change that."""
+    return isinstance(data, dict) and re.sub(r"[^a-z]", "", str(data.get("sensitivity") or "").lower()) == "restricted"
 
 
 def sealed_cards(connection):
-    """Ids of cards whose content, comments, runs and history are for admins only:
-    restricted now, or removed while it was restricted at some point."""
-    sealed, gone = set(), set()
+    """Ids of cards that are for admins only, together with everything linked to them
+    (comments, step runs, sticky notes, Homer chats, history).
+
+    A card is sealed if it is restricted, if it sits anywhere under a restricted card, or if
+    its venture is restricted. A card that was removed stays sealed if it, or the card it sat
+    under, was ever restricted: removing a card must not open up its past, and nobody but an
+    admin may bring that id back.
+    """
+    live, gone = {}, set()
     for row in connection.execute("SELECT id, data, deleted FROM docs WHERE collection = ?", (CARDS,)):
         if row["deleted"]:
             gone.add(row["id"])
-        elif is_restricted(json.loads(row["data"])):
-            sealed.add(row["id"])
+        else:
+            live[row["id"]] = json.loads(row["data"])
+    sealed = {card_id for card_id, data in live.items() if is_restricted(data)}
+    past = {}   # removed cards: every parent and venture they ever had
     if gone:
         for row in connection.execute("SELECT doc_id, before, after FROM history WHERE collection = ?", (CARDS,)):
-            if row["doc_id"] in gone and row["doc_id"] not in sealed:
-                if any(text and is_restricted(json.loads(text)) for text in (row["before"], row["after"])):
-                    sealed.add(row["doc_id"])
+            if row["doc_id"] in gone:
+                for text in (row["before"], row["after"]):
+                    data = json.loads(text) if text else None
+                    if is_restricted(data):
+                        sealed.add(row["doc_id"])
+                    if isinstance(data, dict):
+                        past.setdefault(row["doc_id"], set()).update(v for v in (data.get("parent"), data.get("venture")) if isinstance(v, str))
+    changed = True
+    while changed:   # spread downwards: anything under a sealed card, or in a sealed venture, is sealed
+        changed = False
+        for card_id, data in live.items():
+            if card_id not in sealed and (data.get("parent") in sealed or data.get("venture") in sealed):
+                sealed.add(card_id)
+                changed = True
+        for card_id, above in past.items():
+            if card_id not in sealed and above & sealed:
+                sealed.add(card_id)
+                changed = True
     return sealed
+
+
+LINK_FIELDS = ("card_id", "scope", "venture", "record_id", "source", "target")
+
+
+def linked_to(data, card_ids):
+    """True if an item that is not a card (a comment, run, sticky note, Homer chat) belongs to one of these cards."""
+    if not isinstance(data, dict) or not card_ids:
+        return False
+    return any(isinstance(data.get(name), str) and data[name] in card_ids for name in LINK_FIELDS)
 
 
 def _check_names(collection, doc_id):
@@ -128,6 +176,8 @@ def _save(connection, collection, doc_id, data, version, actor, op, before, *, c
     data.setdefault("created_at", created_at or stamp)
     # Whatever is stored must be sendable to every browser again. A number that is not a real
     # number, or half of a character, would make every later sync fail for everyone.
+    if _too_deep(data):
+        raise StoreError(f"That item nests its fields more than {MAX_DEPTH} levels deep.")
     try:
         encoded = json.dumps(data, ensure_ascii=False, allow_nan=False)
         encoded.encode("utf-8")
@@ -311,10 +361,32 @@ def undo(connection, seq, actor):
                      created_at=before.get("created_at"), undoes=seq)
 
 
-def search_cards(connection, text, *, limit=25):
+def was_visible_since(connection, collection, doc_id, since, hidden):
+    """Could a non-admin have had this item on screen before the changes made after `since`?
+
+    A card: yes, if one of those changes started from a version that was not restricted.
+    Anything else (a comment, a note): yes, if it existed before one of those changes; it was
+    visible until its card was sealed.
+    """
+    for row in connection.execute("SELECT before FROM history WHERE collection = ? AND doc_id = ? AND seq > ?", (collection, doc_id, since)):
+        before = json.loads(row["before"]) if row["before"] else None
+        if before is None:
+            continue
+        if collection != CARDS:
+            return True
+        if not is_restricted(before) and before.get("parent") not in hidden and before.get("venture") not in hidden:
+            return True
+    return False
+
+
+def search_cards(connection, text, *, limit=25, allowed=None):
+    """`allowed` decides which cards this person may see. It is applied BEFORE the limit, so the
+    number of results never says anything about cards the person cannot see."""
     needle = (text or "").strip().casefold()
     hits = []
     for doc in list_docs(connection, CARDS):
+        if allowed is not None and not allowed(doc):
+            continue
         data = doc["data"]
         haystack = " ".join(str(data.get(k) or "") for k in ("title", "next_step", "notes", "body", "owner")) + " " + " ".join(data.get("tags") or [])
         if not needle or needle in haystack.casefold():

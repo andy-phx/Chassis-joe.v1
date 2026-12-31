@@ -231,3 +231,12 @@ def test_a_waiting_step_on_a_restricted_card_is_closed_to_editors(ready, editor)
     done = admin.send("POST", f"/api/runs/{waiting['id']}/complete", {"output": "the real result"})
     assert done.status_code == 200
     assert "the real result" not in editor.get("/api/docs/comments").text      # the result lands as a comment on the restricted card
+
+
+def test_lane_settings_of_the_wrong_shape_are_refused_cleanly(ready):
+    app, admin, log = ready
+    version = admin.get("/api/lanes").json()["settings"]["version"]
+    for bad in ({"lanes": "x"}, {"lanes": [1, 2]}, {"lanes": [{"id": []}]}, {"lanes": settings()["lanes"], "steps": [1]},
+                {"lanes": settings()["lanes"], "steps": {"s": 5}}, {"lanes": settings()["lanes"], "rules": "x"}, [1], "x", 7):
+        reply = admin.send("PUT", "/api/lanes", {"settings": bad, "expected_version": version})
+        assert reply.status_code in (400, 428), (bad, reply.status_code)

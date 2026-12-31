@@ -144,8 +144,20 @@ class NoStore(RuntimeError):
 def connect(path: Path | str | None = None, *, must_exist: bool = False) -> Connections:
     """Open the store. With must_exist, a wrong path is an error and never quietly becomes a new, empty store."""
     path = Path(path) if path else db_path()
-    if must_exist and not path.is_file():
-        raise NoStore(f"There is no Chassis store at {path}. Check CHASSIS_DB. (A new store is made with: chassisctl init)")
+    if must_exist:
+        problem = f"There is no Chassis store at {path}. Check CHASSIS_DB. (A new store is made with: chassisctl init)"
+        if not path.is_file() or path.stat().st_size == 0:
+            raise NoStore(problem)
+        try:
+            look = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+            try:
+                tables = {row[0] for row in look.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            finally:
+                look.close()
+        except sqlite3.DatabaseError:
+            raise NoStore(problem)
+        if not {"docs", "history", "accounts"} <= tables:
+            raise NoStore(problem)
     path.parent.mkdir(parents=True, exist_ok=True)
     return Connections(path)
 

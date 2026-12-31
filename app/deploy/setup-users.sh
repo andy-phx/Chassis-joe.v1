@@ -31,4 +31,6 @@ find "$ROOT/dev/code" -type f -exec chmod g+rw,o+r {} +
 
 # Dev's own data: the dev user, plus chassis so it can put a fresh, login-free copy of the cards there.
 chown chassis-dev:chassis-dev "$ROOT/dev/data" && chmod 2770 "$ROOT/dev/data"
+# The agent's own home, for its settings and caches. Nothing else lives there.
+mkdir -p /var/lib/chassis-agent && chown chassis-agent:chassis-agent /var/lib/chassis-agent && chmod 700 /var/lib/chassis-agent
 echo "Users and folders are set under $ROOT."

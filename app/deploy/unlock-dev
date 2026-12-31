@@ -1,0 +1,9 @@
+#!/bin/sh
+# Makes every file and folder in dev writable again by the agent user and the builder.
+# Install as /srv/chassis/bin/unlock-dev, owner root, mode 755. The builder runs it as
+#   sudo -n -u chassis-agent /srv/chassis/bin/unlock-dev
+# before Discard. The agent owns what it creates, so it can mark its own folders read-only,
+# which would stop the builder removing them. This puts the permissions back.
+chmod -R u+rwX,g+rwX /srv/chassis/dev/code 2>/dev/null
+find /srv/chassis/dev/code -type d -exec chmod g+s {} + 2>/dev/null
+exit 0

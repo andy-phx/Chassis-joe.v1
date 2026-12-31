@@ -145,6 +145,23 @@ def promote(root, *, restart_command=None, note="", source=None):
     dev_code, prod = Path(source) if source else root / "dev" / "code", _prod(root)
     if not (dev_code / "chassis_app").is_dir():
         raise ReleaseError(f"No dev code found at {dev_code}")
+    if source is None:
+        # Read dev the careful way: through folder handles, never following a link, so nothing
+        # swapped in while the copy runs can point the release at a file outside dev.
+        from chassis_app.snapshots import Versions, VersionError
+        scratch = Path(tempfile.mkdtemp(prefix="promote-read-", dir=prod if prod.is_dir() else None))
+        try:
+            reader = Versions(scratch / "store", dev_code)
+            try:
+                manifest, problems = reader.scan()
+            except VersionError as exc:
+                raise ReleaseError(f"Not promoted: {exc}")
+            if problems:
+                raise ReleaseError("Not promoted. A release holds plain files only, and dev holds a link or something else that is not allowed: " + "; ".join(problems[:5]))
+            reader.write_out(manifest, scratch / "code")
+            return promote(root, restart_command=restart_command, note=note, source=scratch / "code")
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
     _refuse_links(dev_code)
     (prod / "releases").mkdir(parents=True, exist_ok=True)
     (prod / "data").mkdir(parents=True, exist_ok=True)
@@ -195,7 +212,14 @@ def back(root, *, restart_command=None):
     target = trail[-2]
     _switch(root, target)
     _save_trail(root, trail[:-1])
-    _restart(restart_command)
+    try:
+        _restart(restart_command)
+    except ReleaseError:
+        # Prod is still running the version it had. Put the link and the path back to match it.
+        _switch(root, now_running)
+        _save_trail(root, trail)
+        _log(root, {"event": "back_failed", "release": target, "from": now_running})
+        raise
     _log(root, {"event": "back", "release": target, "from": now_running})
     return {"release": target, "from": now_running}
 
@@ -212,10 +236,14 @@ def refresh_dev(root):
     if not source.exists():
         raise ReleaseError("Prod has no data yet.")
     target.parent.mkdir(parents=True, exist_ok=True)
-    for leftover in (target, Path(str(target) + "-wal"), Path(str(target) + "-shm")):
-        leftover.unlink(missing_ok=True)
+    # The copy still holds prod's logins until it is cleaned, so it is made and cleaned in a
+    # folder only this user can open, and only the cleaned file is moved to where dev can read it.
+    private = Path(tempfile.mkdtemp(prefix="dev-copy-", dir=_prod(root)))
+    os.chmod(private, 0o700)
+    final, target = target, private / "chassis.db"
     with sqlite3.connect(f"file:{source}?mode=ro", uri=True) as original, sqlite3.connect(target) as copy:
         original.backup(copy)
+    os.chmod(target, 0o600)
     scrub = sqlite3.connect(target)
     try:
         for table in ("sessions", "login_tickets", "accounts", "ai_usage", "lane_usage"):
@@ -224,33 +252,37 @@ def refresh_dev(root):
         scrub.execute("DELETE FROM history WHERE collection IN ('users', 'settings', 'builder_messages', 'runs')")
         # Restricted cards keep their place on the board (so nothing under them is orphaned) but lose
         # their content, their comments and their history. Dev runs code nobody has reviewed.
-        sealed = set()
-        for card_id, data in scrub.execute("SELECT id, data FROM docs WHERE collection = 'records'").fetchall():
-            if str((json.loads(data) or {}).get("sensitivity") or "").strip().lower() == "restricted":
-                sealed.add(card_id)
-        for card_id, before, after in scrub.execute("SELECT doc_id, before, after FROM history WHERE collection = 'records'").fetchall():
-            if any(text and str(json.loads(text).get("sensitivity") or "").strip().lower() == "restricted" for text in (before, after)):
-                sealed.add(card_id)
+        from chassis_app import store as _store
+        scrub.row_factory = sqlite3.Row
+        sealed = _store.sealed_cards(scrub)
+        scrub.row_factory = None
         for card_id in sealed:
             row = scrub.execute("SELECT data FROM docs WHERE collection = 'records' AND id = ?", (card_id,)).fetchone()
             old = json.loads(row[0]) if row else {}
             blank = {key: old[key] for key in ("id", "type", "parent", "venture", "status", "version", "created_at", "updated_at", "archived") if key in old}
             blank |= {"title": "Restricted card (content not copied to dev)", "sensitivity": "restricted"}
-            scrub.execute("UPDATE docs SET data = ? WHERE collection = 'records' AND id = ?", (json.dumps(blank), card_id))
+            scrub.execute("UPDATE docs SET data = ? WHERE collection = 'records' AND id = ? AND deleted = 0", (json.dumps(blank), card_id))
             scrub.execute("DELETE FROM history WHERE collection = 'records' AND doc_id = ?", (card_id,))
-            for comment_id, in scrub.execute("SELECT id FROM docs WHERE collection = 'comments' AND json_extract(data, '$.card_id') = ?", (card_id,)).fetchall():
-                scrub.execute("DELETE FROM docs WHERE collection = 'comments' AND id = ?", (comment_id,))
-                scrub.execute("DELETE FROM history WHERE collection = 'comments' AND doc_id = ?", (comment_id,))
-            scrub.execute("DELETE FROM history WHERE collection = 'comments' AND (json_extract(before, '$.card_id') = ? OR json_extract(after, '$.card_id') = ?)", (card_id, card_id))
+        # Everything linked to a sealed card goes too: comments, sticky notes, Homer chats and summaries.
+        for collection, doc_id, data in scrub.execute("SELECT collection, id, data FROM docs WHERE collection != 'records'").fetchall():
+            if doc_id in sealed or _store.linked_to(json.loads(data), sealed):
+                scrub.execute("DELETE FROM docs WHERE collection = ? AND id = ?", (collection, doc_id))
+                scrub.execute("DELETE FROM history WHERE collection = ? AND doc_id = ?", (collection, doc_id))
+        for seq, collection, before, after in scrub.execute("SELECT seq, collection, before, after FROM history WHERE collection != 'records'").fetchall():
+            if any(text and _store.linked_to(json.loads(text), sealed) for text in (before, after)):
+                scrub.execute("DELETE FROM history WHERE seq = ?", (seq,))
         scrub.commit()
         scrub.execute("VACUUM")
     finally:
         scrub.close()
-    try:  # dev runs as its own user; the folder's group lets it open the copy
-        os.chmod(target, 0o660)
-    except OSError:
-        pass
-    return str(target)
+    for leftover in (final, Path(str(final) + "-wal"), Path(str(final) + "-shm")):
+        leftover.unlink(missing_ok=True)
+    try:
+        shutil.copyfile(target, final)
+        os.chmod(final, 0o660)   # dev runs as its own user; the folder's group lets it open the copy
+    finally:
+        shutil.rmtree(private, ignore_errors=True)
+    return str(final)
 
 
 def status(root):

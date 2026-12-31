@@ -1,3 +1,4 @@
+import json
 from fastapi.testclient import TestClient
 
 from chassis_app import auth
@@ -203,3 +204,16 @@ def test_an_archived_people_entry_still_keeps_its_id_to_itself(app, connection, 
     assert Signed(app, "eden2@example.test").account["person_id"] != mine
     ids = [row["person_id"] for row in connection.execute("SELECT person_id FROM accounts WHERE person_id IS NOT NULL")]
     assert len(ids) == len(set(ids))
+
+
+def test_half_a_character_or_an_odd_ticket_is_an_ordinary_refusal(app, connection):
+    """A reviewer told known emails from unknown ones with half a character as the password, and crashed the code step."""
+    add_person(connection, "Eden Editor", "eden@example.test", "editor")
+    client = TestClient(app)
+    half = '{"email": "%s", "password": "pass\\ud800word-long-enough"}'
+    answers = {client.post("/api/login", content=half % email, headers={"Content-Type": "application/json"}).status_code
+               for email in ("eden@example.test", "nobody@example.test")}
+    assert answers == {401}
+    for ticket, code in ((123, "000000"), (["x"], "000000"), ("t", 5), ("t", None), ("\\ud800", "000000"), ("t" * 5000, "000000")):
+        raw = json.dumps({"ticket": ticket, "code": code}).replace("\\\\ud800", "\\ud800")
+        assert client.post("/api/login/verify", content=raw, headers={"Content-Type": "application/json"}).status_code == 401

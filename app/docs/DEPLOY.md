@@ -29,7 +29,9 @@ One part of the set-up did run: `deploy/setup-users.sh` and the permissions it s
 
 `sh deploy/setup-users.sh /srv/chassis` creates them and sets the folder permissions. Run it
 again after copying code into `dev/code`. `sudo python tests/e2e/users_check.py` proves the
-separation on a test machine (16 checks, including Keep and Discard across users).
+separation on a test machine (31 checks: what each user can and cannot open, Keep and Discard
+across users, a link and a nested repository planted by the agent user, a leftover agent process,
+a folder the agent locked, and the dev data copy watched by the dev user while it is made).
 
 ## Steps
 
@@ -130,14 +132,26 @@ cannot break the builder. Only admins can sign in to it.
   only chassis-agent can read. The builder never sees it.
 - `run-agent` sets the agent's time limit itself, because the builder cannot stop a
   process that belongs to another user.
+- Two more fixed scripts, also run as `chassis-agent` through sudo: `stop-agent` ends every
+  process the agent user still has, and runs before every read of dev (before a review is
+  drawn, before Keep, before Discard). `unlock-dev` makes dev writable again before Discard,
+  in case the agent marked its own folders read-only. Set them with `CHASSIS_BUILDER_STOP`
+  and `CHASSIS_BUILDER_UNLOCK`. Both ran in the three-user check; neither has run through sudo.
 - The builder's chat, audit log and its record of dev are in `/srv/chassis/builder/`,
   which neither the agent nor dev can open. The builder does not use Git on the dev folder.
   It copies dev's files into its own store, shows the review from that copy, and promotes
   the kept copy. A link, a nested Git repository or an unreadable folder in dev blocks Keep. Make
   `/srv/chassis/builder/audit.log` append-only (`chattr +a`) and include the folder in
   the off-server backup.
-- Before Keep, the builder page shows every line that changed, and names any file it
-  cannot show line by line (large or not text). Keep refuses if dev changed after the review.
+- Before Keep, the builder page shows every line that changed. Each review has an id, and
+  Keep keeps only the review whose id is on the screen. A source file that is not readable
+  text blocks Keep. A built page file or an image that cannot be shown line by line must be
+  ticked by name. A change too large to show in full blocks Keep.
+- The builder's first record of dev starts from what prod already runs, so anything else in
+  dev shows up for review before it can be promoted.
+- `chassisctl promote` from the command line does not go through review. It is for the
+  operator, who answers for what is in dev at that moment. It reads dev without following
+  links and refuses if it finds one.
 - Only an admin whose current sign-in passed a two-step code in the last 8 hours gets in
   (`CHASSIS_BUILDER_SESSION_HOURS`).
 - The restart settings are plain commands, for example `sudo -n systemctl restart chassis-dev`.

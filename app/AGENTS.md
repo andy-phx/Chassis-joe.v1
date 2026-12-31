@@ -15,7 +15,7 @@ Rules that do apply here:
   A change to the shape of the data gets a developer review before it is promoted.
 - Do not edit the canvas source to make it fit the server. web/chassis-client.js adapts
   the server to the canvas.
-- Keep every test passing: `python -m pytest` and the five checks in tests/e2e/.
+- Keep every test passing: `python -m pytest` and the six checks in tests/e2e/.
 - Never turn a check that was not run into a pass. docs/STATUS.md separates what was
   proven from what was only written.
 - Never force-push. Write plainly.

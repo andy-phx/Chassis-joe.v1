@@ -75,32 +75,62 @@ def agent_environment():
     return env
 
 
+def _tail(stream, keep, limit=64 * 1024):
+    """Read everything a program writes, keeping only the last part. Its output can never fill this server's memory."""
+    try:
+        while True:
+            chunk = stream.read(65536)
+            if not chunk:
+                break
+            keep.append(chunk)
+            while sum(len(part) for part in keep) > limit and len(keep) > 1:
+                keep.pop(0)
+    except (OSError, ValueError):
+        pass
+
+
 def run_agent(arguments, code, timeout):
     """Run the agent in its own process group, and on a timeout stop it and everything it started."""
     try:
         process = subprocess.Popen(arguments, cwd=code, env=agent_environment(), stdin=subprocess.DEVNULL,
-                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
     except OSError as exc:
         return f"The agent could not be started: {exc}", True
+    out, err = [], []
+    readers = [threading.Thread(target=_tail, args=(process.stdout, out), daemon=True),
+               threading.Thread(target=_tail, args=(process.stderr, err), daemon=True)]
+    for reader in readers:
+        reader.start()
+    timed_out = False
     try:
-        out, err = process.communicate(timeout=timeout)
+        process.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        except PermissionError:
-            # The agent runs as another user (as it should on a server), so this process may not
-            # stop it. deploy/run-agent sets its own time limit for exactly this case.
-            process.kill()
-            return "The agent ran out of time. It runs as another user, so its own time limit has to stop it.", True
-        process.communicate()
-        return "The agent ran out of time and was stopped.", True
-    try:  # anything it left running in the background goes too
+        timed_out = True
+    try:  # the agent, and anything it left running in the background
         os.killpg(process.pid, signal.SIGKILL)
-    except (ProcessLookupError, PermissionError):
+    except ProcessLookupError:
         pass
-    return (out + ("\n" + err if process.returncode and err else "")).strip(), process.returncode != 0
+    except PermissionError:
+        # The agent runs as another user (as it should on a server), so this process may not stop it.
+        # deploy/run-agent sets its own time limit, and CHASSIS_BUILDER_STOP stops what is left.
+        process.kill()
+    if timed_out:
+        return "The agent ran out of time and was stopped.", True
+    for reader in readers:
+        reader.join(timeout=5)
+
+    def text(parts):   # odd bytes in the output are shown as marks; they never stop the review
+        return b"".join(parts)[-64 * 1024:].decode("utf-8", "replace")
+    return (text(out) + ("\n" + text(err) if process.returncode and err else "")).strip(), process.returncode != 0
+
+
+def run_fixed(setting, code, seconds=120):
+    """Run one of the fixed helper commands (stop what the agent left running, unlock dev), if it is set."""
+    command = os.environ.get(setting, "")
+    if not command:
+        return ""
+    output, failed = run_agent(shlex.split(command), code, seconds)
+    return output[-400:] if failed else ""
 
 
 def _restart(command):
@@ -133,7 +163,7 @@ def create_builder_app(db_file=None, root=None, web_dir=None):
     versions = Versions(own / "versions", code)
     web_dir = Path(web_dir or os.environ.get("CHASSIS_WEB_DIR") or WEB_DIR)
     audit_file = Path(os.environ.get("CHASSIS_BUILDER_AUDIT") or own / "audit.log")
-    connection = db.connect(db_file)          # prod's accounts: who may sign in
+    connection = db.connect(db_file, must_exist=True)   # prod's accounts: who may sign in. Never a new, empty store.
     db.init(connection)
     chat = db.connect(own / "builder.db")    # the builder's own file: its chat never enters prod's data
     db.init(chat)
@@ -161,7 +191,24 @@ def create_builder_app(db_file=None, root=None, web_dir=None):
         with audit_file.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(line, ensure_ascii=False) + "\n")
 
+    def brief(files):
+        """A file list short enough to store and log, however many files changed."""
+        files = list(files or [])
+        return files[:200] + ([f"... and {len(files) - 200} more"] if len(files) > 200 else [])
+
+    def baseline():
+        """What prod runs now. The builder's first record starts from that, not from whatever is in dev."""
+        link = root / "prod" / "current"
+        return link.resolve() if link.is_symlink() else None
+
+    def read_dev():
+        """Stop anything the agent left running, then read dev into the builder's store."""
+        run_fixed("CHASSIS_BUILDER_STOP", code)
+        return versions.check()
+
     def say(role, text, actor, **extra):
+        if "files" in extra:
+            extra["files"] = brief(extra["files"])
         message_id = "bm-" + secrets.token_hex(8)
         return store.put(chat, "builder_messages", message_id, {"role": role, "text": text} | extra, actor)["data"]
 
@@ -173,16 +220,22 @@ def create_builder_app(db_file=None, root=None, web_dir=None):
                 say("builder", "No coding agent is set up on this server (CHASSIS_BUILDER_COMMAND).", store.SYSTEM, status="failed")
                 audit("prompt_refused", name, reason="no agent command", prompt=prompt)
                 return
-            versions.ensure()
+            versions.ensure(baseline())
             arguments = shlex.split(command) + [prompt]
             audit("prompt", name, prompt=prompt, command=arguments[:-1], dev_version=versions.head())
             output, failed = run_agent(arguments, code, int(os.environ.get("CHASSIS_BUILDER_TIMEOUT", "900")))
             if failed:
-                versions.discard()
-                say("builder", output[-MAX_OUTPUT:] or "The agent failed.", store.SYSTEM, status="failed", note="Nothing was changed in dev.")
-                audit("agent_failed", name, output=output[-2000:])
+                run_fixed("CHASSIS_BUILDER_STOP", code)
+                run_fixed("CHASSIS_BUILDER_UNLOCK", code)
+                try:
+                    versions.discard()
+                    note = "Nothing was changed in dev."
+                except VersionError as exc:
+                    note = f"Part of what it did is still in dev and waits for you: {exc}"
+                say("builder", output[-MAX_OUTPUT:] or "The agent failed.", store.SYSTEM, status="failed", note=note)
+                audit("agent_failed", name, output=output[-2000:], left_in_dev=brief(versions.pending()))
                 return
-            versions.check()                     # read dev into the builder's store
+            read_dev()
             files = versions.pending()
             if not files:
                 say("builder", output[-MAX_OUTPUT:] or "Done. No files changed.", store.SYSTEM, status="done", files=[])
@@ -191,16 +244,25 @@ def create_builder_app(db_file=None, root=None, web_dir=None):
             note = ""
             if any(name_.startswith("web/") and not name_.startswith("web/dist/") for name_ in files):
                 note = rebuild_page(code)
-                versions.check()                 # the rebuilt page is part of what gets reviewed
+                read_dev()                       # the rebuilt page is part of what gets reviewed
                 files = versions.pending()
             summary = versions.summary()
             job["prompt"] = prompt
+            audit("change_waiting", name, review=versions.review_id(), files=brief(files), summary=summary)
             say("builder", output[-MAX_OUTPUT:] or "Done.", store.SYSTEM, status="review", files=files, summary=summary, note=note)
-            audit("change_waiting", name, files=files, summary=summary)
             _restart(os.environ.get("CHASSIS_DEV_RESTART"))
-        except Exception as exc:  # never leave the thread without an answer
-            say("builder", f"Something went wrong: {exc}", store.SYSTEM, status="failed")
-            audit("error", name, error=str(exc))
+        except Exception as exc:  # never leave the thread without an answer, and never leave dev unread
+            try:
+                read_dev()
+            except Exception:
+                pass
+            waiting = brief(versions.pending()) if versions.exists() else []
+            try:
+                audit("error", name, error=str(exc)[:500], left_in_dev=waiting)
+                say("builder", f"Something went wrong: {str(exc)[:500]}", store.SYSTEM, status="failed",
+                    note="A change is waiting in dev. Look at it, then Keep or Discard." if waiting else "")
+            except Exception:
+                pass
         finally:
             job["running"] = False
 
@@ -211,7 +273,7 @@ def create_builder_app(db_file=None, root=None, web_dir=None):
     def nothing_waiting(look=False):
         """look=True reads dev again first, so a change made outside the builder is caught too."""
         if look and versions.exists():
-            versions.check()
+            read_dev()
         if versions.pending():
             raise ApiError(409, "review", "A change is waiting. Keep it or discard it first.")
 
@@ -234,16 +296,17 @@ def create_builder_app(db_file=None, root=None, web_dir=None):
         messages = sorted((doc["data"] for doc in store.list_docs(chat, "builder_messages")), key=lambda m: m.get("created_at") or "")
         return {"messages": messages[-200:], "running": job["running"], "agent_ready": bool(os.environ.get("CHASSIS_BUILDER_COMMAND")),
                 "waiting": [] if job["running"] else versions.pending(),
+                "review_id": None if job["running"] else versions.review_id(),
                 "blocked": [] if job["running"] else versions.problems(),
                 "dev_version": versions.head(), "prod": release.status(root)}
 
     @app.get("/api/builder/change")
     def change(who=Depends(admin)):
-        """The whole waiting change, line by line, for review before Keep."""
-        if job["running"] or not versions.pending():
-            return {"files": [], "diff": "", "unshown": [], "problems": []}
-        review = versions.review()
-        return review | {"diff": review["diff"][:400000], "cut": len(review["diff"]) > 400000}
+        """The whole waiting change for review before Keep: every line, never cut. A change too
+        large to show in full is marked as not allowed, and Keep refuses it."""
+        if job["running"]:
+            return {"id": None, "files": [], "diff": "", "confirm": [], "unshown": [], "problems": []}
+        return versions.review()
 
     @app.post("/api/builder/prompt")
     async def prompt(request: Request, who=Depends(admin)):
@@ -262,30 +325,46 @@ def create_builder_app(db_file=None, root=None, web_dir=None):
         return {"ok": True}
 
     @app.post("/api/builder/keep")
-    def keep(who=Depends(admin)):
+    async def keep(request: Request, who=Depends(admin)):
+        """Keep exactly the review this person was looking at. They send its id, and the name of every
+        file that could not be shown line by line. Anything else is refused."""
         idle()
+        data = await body(request)
         if not versions.pending():
             raise ApiError(409, "conflict", "There is no change waiting.")
+        confirmed = data.get("confirmed") if isinstance(data.get("confirmed"), list) else []
+        run_fixed("CHASSIS_BUILDER_STOP", code)
         try:
-            saved = versions.save(job["prompt"] or "change kept from the builder")
+            saved = versions.save(job["prompt"] or "change kept from the builder", data.get("review_id"),
+                                  [name for name in confirmed if isinstance(name, str)])
         except ChangedSinceReview:
             raise
         except VersionError as exc:
             audit("keep_blocked", who, reason=str(exc)[:500])
             raise ApiError(409, "blocked", str(exc))
-        say("builder", f"Kept. Dev is at version {saved['version']}.", auth.actor_for(who), status="done", change_version=saved["version"], files=saved["files"])
-        audit("keep", who, version=saved["version"], files=saved["files"])
+        if saved is None:
+            raise ApiError(409, "conflict", "There is no change waiting.")
+        saved["files"] = brief(saved["files"])
+        audit("keep", who, version=saved["version"], review=data.get("review_id"), files=saved["files"])   # logged first, so a kept version is never unrecorded
+        try:
+            say("builder", f"Kept. Dev is at version {saved['version']}.", auth.actor_for(who), status="done", change_version=saved["version"], files=saved["files"])
+        except Exception as exc:
+            audit("error", who, error=f"kept, but the chat line could not be written: {str(exc)[:200]}")
         return saved
 
     @app.post("/api/builder/discard")
     def discard_change(who=Depends(admin)):
         idle()
+        run_fixed("CHASSIS_BUILDER_STOP", code)
         files = versions.pending()
         if not files:
             raise ApiError(409, "conflict", "There is no change waiting.")
+        problem = run_fixed("CHASSIS_BUILDER_UNLOCK", code)   # undo any "read-only" the agent set on its own folders
+        if problem:
+            audit("unlock_failed", who, output=problem)
         versions.discard()
         say("builder", "Discarded. Dev is back to how it was.", auth.actor_for(who), status="done", files=files)
-        audit("discard", who, files=files)
+        audit("discard", who, files=brief(files))
         _restart(os.environ.get("CHASSIS_DEV_RESTART"))
         return {"discarded": files, "version": versions.head()}
 
@@ -305,7 +384,7 @@ def create_builder_app(db_file=None, root=None, web_dir=None):
     @app.post("/api/builder/promote")
     def promote(who=Depends(admin)):
         idle()
-        versions.ensure()
+        versions.ensure(baseline())
         nothing_waiting(look=True)      # anything in dev that was not reviewed and kept stops the promote
         staging = Path(tempfile.mkdtemp(prefix="promote-", dir=own))
         try:

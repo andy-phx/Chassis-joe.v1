@@ -17,7 +17,7 @@ SERVER_ONLY = {"runs"}        # written by the server, never straight from a bro
 ADMIN_ONLY = {"settings"}
 HIDDEN = {"builder_messages"}  # the builder keeps its chat in its own file; this app never shows or stores it
 VERSIONED = {store.CARDS, "settings"}   # a change to these must say which version it started from
-LINKED = {"comments", "runs"}  # items that belong to a card (by card_id) and are only as visible as that card
+
 
 
 def _slug(text):
@@ -76,9 +76,8 @@ def create_app(db_file=None, web_dir=None):
         data = doc.get("data") or {}
         if doc["collection"] == store.CARDS:
             return doc["id"] not in hidden and not restricted(data)
-        if doc["collection"] in LINKED:
-            return data.get("card_id") not in hidden
-        return True
+        # everything else (comments, runs, sticky notes, Homer chats and summaries) is only as visible as its card
+        return doc["id"] not in hidden and not store.linked_to(data, hidden)
 
     def visible(collection):
         if collection in HIDDEN:
@@ -116,8 +115,20 @@ def create_app(db_file=None, web_dir=None):
                 existing = store.get(connection, store.CARDS, doc_id)["data"]
             except store.NotFound:
                 existing = None
-            if restricted(existing) or restricted(changes):
-                raise store.NotFound("That item does not exist.")   # restricted cards are an admin matter
+            hidden = sealed(who)
+            under_hidden = isinstance(changes, dict) and (changes.get("parent") in hidden or changes.get("venture") in hidden)
+            if restricted(existing) or restricted(changes) or doc_id in hidden or under_hidden:
+                # restricted cards are an admin matter, and so is the id of one that was removed:
+                # nobody else may bring that id back and inherit its comments and history
+                raise store.NotFound("That item does not exist.")
+        if not admin_role and collection != store.CARDS and doc_id is not None:
+            hidden = sealed(who)
+            try:
+                existing = store.get(connection, collection, doc_id)["data"]
+            except store.NotFound:
+                existing = None
+            if doc_id in hidden or store.linked_to(existing, hidden) or store.linked_to(changes, hidden):
+                raise store.NotFound("That item does not exist.")   # nothing may be read from, or hung on, a card you cannot see
 
     def whole_tree_or_refuse(card_id, who):
         """Archiving reaches every card under this one. Nobody archives, or is shown, a card they may not see."""
@@ -152,7 +163,12 @@ def create_app(db_file=None, web_dir=None):
         for doc in result["changes"]:
             if doc["collection"] in HIDDEN:
                 continue
-            if not may_see(doc, who, hidden):   # a card that became restricted disappears for non-admins, with its comments
+            if not may_see(doc, who, hidden):
+                # Something this person may not see changed. If they could see it before (it has only
+                # just become restricted), tell their screen to drop it. Otherwise say nothing at all,
+                # not even that it exists.
+                if not store.was_visible_since(connection, doc["collection"], doc["id"], since, hidden):
+                    continue
                 doc = doc | {"deleted": True, "data": None}
             changes.append(doc)
         return {"seq": result["seq"], "full": False, "changes": changes}
@@ -219,7 +235,7 @@ def create_app(db_file=None, web_dir=None):
     @app.get("/api/search")
     def search(q: str = "", who=Depends(person)):
         hidden = sealed(who)
-        return {"hits": [doc for doc in store.search_cards(connection, q) if may_see(doc, who, hidden)]}
+        return {"hits": store.search_cards(connection, q, allowed=lambda doc: may_see(doc, who, hidden))}
 
     def entry_visible(entry, who, hidden=None):
         """History follows the same rule as the items: nothing about a restricted card, at any point in
@@ -232,9 +248,7 @@ def create_app(db_file=None, web_dir=None):
         versions = [entry["before"] or {}, entry["after"] or {}]
         if entry["collection"] == store.CARDS:
             return entry["id"] not in hidden and not any(restricted(data) for data in versions)
-        if entry["collection"] in LINKED:
-            return not any(data.get("card_id") in hidden for data in versions)
-        return True
+        return entry["id"] not in hidden and not any(store.linked_to(data, hidden) for data in versions)
 
     @app.get("/api/history")
     def history(collection: str | None = None, id: str | None = None, limit: int = 50, before: int | None = None, who=Depends(person)):
@@ -315,14 +329,19 @@ def create_app(db_file=None, web_dir=None):
         return {"id": account_id, "key": auth.rotate_agent_key(connection, account_id)}
 
     # ---- agents (Hermes): read cards, add notes, nothing else ----
+    def agent_may_see(doc, hidden):
+        """An agent sees what an editor sees: nothing restricted, and nothing under or linked to it."""
+        return doc["id"] not in hidden and not restricted(doc["data"])
+
     def agent_cards_visible():
-        return [doc["data"] for doc in store.list_docs(connection, store.CARDS) if not restricted(doc["data"])]
+        hidden = store.sealed_cards(connection)
+        return [doc["data"] for doc in store.list_docs(connection, store.CARDS) if agent_may_see(doc, hidden)]
 
     def agent_card_or_404(card_id):
-        card = store.get(connection, store.CARDS, card_id if isinstance(card_id, str) else "")["data"]
-        if restricted(card):
+        doc = store.get(connection, store.CARDS, card_id if isinstance(card_id, str) else "")
+        if not agent_may_see(doc, store.sealed_cards(connection)):
             raise store.NotFound("That item does not exist.")
-        return card
+        return doc["data"]
 
     @app.get("/api/agent/cards")
     def agent_cards(who=Depends(agent)):
@@ -336,7 +355,8 @@ def create_app(db_file=None, web_dir=None):
 
     @app.get("/api/agent/search")
     def agent_search(q: str = "", who=Depends(agent)):
-        return {"cards": [doc["data"] for doc in store.search_cards(connection, q) if not restricted(doc["data"])]}
+        hidden = store.sealed_cards(connection)
+        return {"cards": [doc["data"] for doc in store.search_cards(connection, q, allowed=lambda doc: agent_may_see(doc, hidden))]}
 
     @app.post("/api/agent/notes")
     async def agent_note(request: Request, who=Depends(agent)):

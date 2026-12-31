@@ -10,8 +10,11 @@ chassis.example.com {
 	}
 }
 
-# The dev copy. Keep it behind its own name and only give its logins to people who build.
+# The dev copy. It runs changes before they are reviewed, so it gets the same address limit as
+# the builder: only the addresses you list can reach it at all.
 chassis-dev.example.com {
+	@elsewhere not remote_ip 203.0.113.10 203.0.113.11
+	respond @elsewhere 404
 	encode gzip
 	reverse_proxy 127.0.0.1:8801
 }

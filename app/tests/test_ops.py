@@ -41,7 +41,10 @@ def test_import_refuses_a_store_that_already_has_items(connection, tmp_path):
 
 def test_import_names_cards_with_a_missing_parent(connection, tmp_path):
     (tmp_path / "bad.json").write_text(json.dumps({"records": [{"id": "t", "data": {"type": "task", "title": "Orphan", "parent": "gone"}}]}))
-    _, problems = ops.import_export(connection, tmp_path / "bad.json")
+    with pytest.raises(ValueError, match="t: parent gone is missing"):
+        ops.import_export(connection, tmp_path / "bad.json")
+    assert ops.counts(connection) == {}                                   # nothing kept, so a corrected file can be imported
+    _, problems = ops.import_export(connection, tmp_path / "bad.json", allow_missing_parents=True)
     assert problems == ["t: parent gone is missing"]
 
 
@@ -258,7 +261,7 @@ def test_an_empty_backup_never_replaces_a_store_that_has_cards(connection, tmp_p
     empty = db.connect(tmp_path / "empty.db"); db.init(empty)
     empty_backup = ops.backup(empty, tmp_path / "empty-backups")
     db_file = Path(connection.execute("PRAGMA database_list").fetchone()["file"])
-    with pytest.raises(RuntimeError, match="no cards"):
+    with pytest.raises(RuntimeError, match="is empty"):
         ops.restore(empty_backup, db_file)
     assert ops.counts(connection)["records"] == 3
     connection.close()
@@ -284,3 +287,67 @@ def test_the_dev_copy_carries_no_restricted_content_and_no_step_runs(tmp_path):
     assert store.get(dev, "records", "task-under")["data"]["parent"] == "init-private"      # the board still hangs together
     assert store.get(dev, "records", "init-private")["data"]["title"].startswith("Restricted card")
     assert ops.verify_cards(dev) == []
+
+
+def test_back_with_a_restart_that_fails_leaves_prod_where_it_was(tmp_path):
+    """A reviewer saw Back move the link even though the restart failed; the next Back went two versions back."""
+    root = make_root(tmp_path)
+    a = release.promote(root)["release"]
+    b = release.promote(root)["release"]
+    c = release.promote(root)["release"]
+    with pytest.raises(release.ReleaseError):
+        release.back(root, restart_command="false")
+    assert release.status(root)["current"] == c
+    assert release.back(root)["release"] == b                 # one step, not two
+    events = [json.loads(line)["event"] for line in (root / "prod" / "releases.log").read_text().splitlines()]
+    assert "back_failed" in events and a < b < c
+
+
+def test_only_a_real_store_counts_as_a_store(tmp_path, monkeypatch):
+    from chassis_app import cli
+    empty = tmp_path / "empty.db"
+    empty.write_bytes(b"")
+    other = tmp_path / "notes.db"
+    other.write_text("not a database at all")
+    for path in (empty, other):
+        monkeypatch.setenv("CHASSIS_DB", str(path))
+        with pytest.raises(SystemExit) as stopped:
+            cli.main(["backup", str(tmp_path / "backups")])
+        assert "no Chassis store" in str(stopped.value.code)
+    assert not (tmp_path / "backups").exists()
+
+
+def test_an_empty_backup_never_replaces_a_store_that_holds_only_notes(connection, tmp_path):
+    store.put(connection, "board_items", "note-1", {"kind": "note", "text": "the only thing here"}, store.SYSTEM)
+    empty = db.connect(tmp_path / "empty.db"); db.init(empty)
+    empty_backup = ops.backup(empty, tmp_path / "empty-backups")
+    db_file = Path(connection.execute("PRAGMA database_list").fetchone()["file"])
+    with pytest.raises(RuntimeError, match="is empty"):
+        ops.restore(empty_backup, db_file)
+    assert ops.counts(connection) == {"board_items": 1}
+
+
+def test_an_export_that_names_an_item_twice_is_refused(connection, tmp_path):
+    twice = {"records": [{"id": "v", "data": {"type": "venture", "title": "One"}}, {"id": "v", "data": {"type": "venture", "title": "Two"}}]}
+    (tmp_path / "twice.json").write_text(json.dumps(twice))
+    with pytest.raises(ValueError, match="twice"):
+        ops.import_export(connection, tmp_path / "twice.json")
+    assert ops.counts(connection) == {}
+
+
+def test_the_dev_copy_carries_nothing_linked_to_a_restricted_venture(tmp_path):
+    root = make_root(tmp_path)
+    release.promote(root)
+    prod = db.connect(root / "prod" / "data" / "chassis.db"); db.init(prod)
+    store.put(prod, "records", "venture-quiet", {"type": "venture", "title": "QUIET-TITLE", "sensitivity": "restricted"}, store.SYSTEM)
+    store.put(prod, "records", "task-under", {"type": "task", "title": "UNDER-TITLE", "parent": "venture-quiet"}, store.SYSTEM)
+    store.put(prod, "board_items", "note-1", {"kind": "note", "scope": "venture-quiet", "text": "STICKY-TEXT"}, store.SYSTEM)
+    store.put(prod, "homer_messages", "hm-1", {"scope": "venture-quiet", "text": "HOMER-TEXT"}, store.SYSTEM)
+    store.put(prod, "homer_summaries", "venture-quiet", {"scope": "venture-quiet", "text": "SUMMARY-TEXT"}, store.SYSTEM)
+    store.put(prod, "board_items", "note-open", {"kind": "note", "scope": "board", "text": "OPEN-NOTE"}, store.SYSTEM)
+    prod.close()
+    dump = Path(release.refresh_dev(root)).read_bytes()
+    for secret in (b"QUIET-TITLE", b"UNDER-TITLE", b"STICKY-TEXT", b"HOMER-TEXT", b"SUMMARY-TEXT"):
+        assert secret not in dump
+    assert b"OPEN-NOTE" in dump
+    assert not list((root / "prod").glob("dev-copy-*"))            # the private working folder is gone

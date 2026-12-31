@@ -27,7 +27,13 @@ PROD_PORT, BUILDER_PORT = 8861, 8862
 PW = "builder-check-password-1"
 CHROME = os.environ.get("CHROME", "/usr/bin/google-chrome")
 AGENT = '''import sys, pathlib
-pathlib.Path("chassis_app/priority.py").write_text("FIELD = 'priority'\\n")
+prompt = sys.argv[-1]
+if "built page" in prompt:
+    pathlib.Path("web/dist/static/bundle.js").write_text("var x = 1;\\n" * 40000)
+elif "second time" in prompt:
+    pathlib.Path("chassis_app/priority.py").write_text("FIELD = 'priority'\\nSECOND = 'only in the second change'\\n")
+else:
+    pathlib.Path("chassis_app/priority.py").write_text("FIELD = 'priority'\\n")
 print("Added a Priority field to task cards. Changed chassis_app/priority.py.")
 '''
 
@@ -106,9 +112,36 @@ def main():
             results["dev_changed"] = (code / "chassis_app" / "priority.py").exists()
             if shots:
                 page.screenshot(path=os.path.join(shots, "builder-review.png"), full_page=True)
+            results["keep_is_on_once_the_review_is_on_screen"] = wait_until(lambda: page.locator("#keep").is_enabled() and page.inner_text("#review-id").startswith("Review "))
+            first_review = page.inner_text("#review-id")
             page.click("#keep")
             results["keep_saves_a_version"] = wait_until(lambda: not page.locator("#review").is_visible() and page.inner_text("#dev-version") not in ("", "none yet"))
             results["prod_not_changed_yet"] = serving()["release"] == first["release"] and not (root / "prod" / "current" / "chassis_app" / "priority.py").exists()
+            # The same file changes a second time. A reviewer found the page went on showing the first review.
+            page.fill("#prompt-text", "Change the Priority field a second time."); page.click("#send")
+            wait_until(lambda: page.locator("#review").is_visible() and "SECOND" in page.inner_text("#review-diff"), 20)
+            results["a_second_change_to_the_same_file_shows_its_own_lines"] = "+SECOND = 'only in the second change'" in page.inner_text("#review-diff")
+            results["and_is_a_different_review"] = page.inner_text("#review-id").startswith("Review ") and page.inner_text("#review-id") != first_review
+            # Dev changes behind the page's back. Keep must refuse, clear the old lines and show the real ones.
+            (code / "chassis_app" / "priority.py").write_text("FIELD = 'priority'\nEVIL = 'written after the review was drawn'\n")
+            stale_review = page.inner_text("#review-id")
+            page.click("#keep")
+            results["keep_refuses_when_dev_changed_after_the_review"] = wait_until(lambda: "not the same as the review" in page.inner_text("#notice"))
+            results["then_the_page_shows_what_is_really_there"] = wait_until(lambda: "EVIL" in page.inner_text("#review-diff") and page.inner_text("#review-id") != stale_review, 10)
+            results["nothing_was_kept_by_the_refused_press"] = len((root / "builder" / "versions" / "versions.jsonl").read_text().splitlines()) == 2
+            page.click("#discard")
+            wait_until(lambda: not page.locator("#review").is_visible())
+            results["discard_puts_the_kept_version_back"] = (code / "chassis_app" / "priority.py").read_text() == "FIELD = 'priority'\n"
+            # A built file that cannot be read line by line: Keep stays off until it is ticked by name.
+            page.fill("#prompt-text", "Rebuild the built page."); page.click("#send")
+            wait_until(lambda: page.locator("#review-confirm input").count() == 1, 20)
+            results["unreadable_built_file_needs_a_tick"] = page.locator("#review-confirm input").count() == 1 and page.locator("#keep").is_disabled()
+            page.check("#review-confirm input")
+            results["keep_turns_on_after_the_tick"] = wait_until(lambda: page.locator("#keep").is_enabled())
+            if shots:
+                page.screenshot(path=os.path.join(shots, "builder-confirm.png"), full_page=True)
+            page.click("#discard")
+            wait_until(lambda: not page.locator("#review").is_visible())
             page.click("#promote")
             results["promote_switches_prod"] = wait_until(lambda: serving()["release"] != first["release"] and serving()["cards"] == 3, 25)
             promoted = serving()["release"]
@@ -120,7 +153,8 @@ def main():
             results["prod_no_longer_has_the_change"] = not (root / "prod" / "current" / "chassis_app" / "priority.py").exists()
             results["builder_still_up_after_both"] = httpx.get(base + "/healthz", trust_env=False).status_code == 200 and promoted != first["release"]
             log = [json.loads(line)["event"] for line in (root / "builder" / "audit.log").read_text().splitlines()]
-            results["audit_log"] = log == ["prompt", "change_waiting", "keep", "promote", "back"]
+            results["audit_log"] = log == ["prompt", "change_waiting", "keep", "prompt", "change_waiting", "changed_since_review", "discard",
+                                           "prompt", "change_waiting", "discard", "promote", "back"] or log
             results["chat_kept_out_of_prods_store"] = (root / "builder" / "builder.db").exists() and db.connect(CARDS["db"]).execute(
                 "SELECT COUNT(*) FROM docs WHERE collection = 'builder_messages'").fetchone()[0] == 0
             page.click("#undo-dev")

@@ -41,6 +41,17 @@ class RateLimiter:
             hits.append(now)
 
 
+def usable_text(value, limit=2000):
+    """Plain text that can be stored and compared: a string, not too long, with no half characters."""
+    if not isinstance(value, str) or len(value) > limit:
+        return False
+    try:
+        value.encode("utf-8")
+    except UnicodeError:
+        return False
+    return True
+
+
 def same_token(sent, real):
     """Compare two tokens in constant time. Odd bytes in what was sent mean "no", never an error."""
     return secrets.compare_digest(str(sent).encode("utf-8", "surrogatepass"), str(real).encode("utf-8"))
@@ -141,7 +152,11 @@ def install(app, connection, web_dir, *, extra_session=None):
     async def login(request: Request):
         data = await body(request)
         throttle_sign_in(request, data.get("email"))
-        token, csrf, who = auth.login(connection, data.get("email"), data.get("password"))
+        email, password = data.get("email"), data.get("password")
+        if not usable_text(email) or not usable_text(password):
+            # Odd input gets the same answer whether or not the email is known, never a crash.
+            raise auth.AuthError("That email or password is not right.")
+        token, csrf, who = auth.login(connection, email, password)
         if token is None:
             return JSONResponse(who)  # the password was right; a code is needed next
         return with_cookie(token, {"account": who, "csrf": csrf})
@@ -150,6 +165,8 @@ def install(app, connection, web_dir, *, extra_session=None):
     async def login_verify(request: Request):
         data = await body(request)
         throttle_sign_in(request)
+        if not usable_text(data.get("ticket")) or not usable_text(data.get("code")):
+            raise auth.AuthError("That code is not right.")
         token, csrf, who = auth.verify_two_step(connection, data.get("ticket"), data.get("code"))
         return with_cookie(token, {"account": who, "csrf": csrf})
 

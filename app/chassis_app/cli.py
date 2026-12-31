@@ -52,6 +52,7 @@ def main(argv=None):
     imp = sub.add_parser("import", help="Load an export from the Claude-hosted canvas into an empty store.")
     imp.add_argument("file")
     imp.add_argument("--allow-existing", action="store_true")
+    imp.add_argument("--allow-missing-parents", action="store_true", help="Import even if a card names a parent that is not in the export.")
     sub.add_parser("counts", help="Count the items in the store, per collection.")
     exp = sub.add_parser("export-files", help="Write every card as a plain text file.")
     exp.add_argument("folder")
@@ -102,10 +103,8 @@ def main(argv=None):
         elif args.command == "rotate-agent-key":
             print(f"New key (shown once): {auth.rotate_agent_key(_open(), args.account_id)}")
         elif args.command == "import":
-            written, problems = ops.import_export(_open(), args.file, allow_existing=args.allow_existing)
-            print(json.dumps({"imported": written, "problems": problems}, indent=2))
-            if problems:
-                sys.exit(2)
+            written, problems = ops.import_export(_open(), args.file, allow_existing=args.allow_existing, allow_missing_parents=args.allow_missing_parents)
+            print(json.dumps({"imported": written, "warnings": problems}, indent=2))
         elif args.command == "counts":
             print(json.dumps(ops.counts(_open()), indent=2))
         elif args.command == "export-files":
