@@ -13,7 +13,7 @@
   <a href="evidence/acceptance.md">Acceptance evidence</a>
 </p>
 
-Chassis is Andy Patterson’s command foundation for running parallel ventures.
+Chassis is Andy’s command foundation for running parallel ventures.
 Its goal is a shared project state that a chief-of-staff agent can read and update,
 with a spatial view that makes the next action easy to see.
 
