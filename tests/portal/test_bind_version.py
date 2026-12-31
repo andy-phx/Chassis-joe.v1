@@ -12,7 +12,7 @@ from .helpers import git
 from chassis.portal.config import PortalConfig, validate_bind
 
 
-@pytest.mark.parametrize("host", ["0.0.0.0", "192.168.1.2", "::", "::1", "127.0.0.2", "example.invalid"])
+@pytest.mark.parametrize("host", ["0.0.0.0", "192.168.1.2", "::", "127.0.0.2", "example.invalid"])
 def test_non_ipv4_loopback_bind_is_refused_even_with_legacy_override(monkeypatch, git_repo, host):
     monkeypatch.delenv("CHASSIS_PORTAL_ALLOW_REMOTE", raising=False)
     with pytest.raises(ValueError, match="loopback"):
@@ -20,6 +20,12 @@ def test_non_ipv4_loopback_bind_is_refused_even_with_legacy_override(monkeypatch
     monkeypatch.setenv("CHASSIS_PORTAL_ALLOW_REMOTE", "1")
     with pytest.raises(ValueError, match="loopback"):
         validate_bind(host)
+
+
+def test_ipv6_loopback_is_accepted_and_remote_hosts_stay_closed(git_repo):
+    assert validate_bind("::1") == "::1"
+    assert validate_bind("localhost") == "127.0.0.1"
+    assert PortalConfig.from_env(git_repo, "::1", 8765).host == "::1"
 
 
 def test_config_defaults_to_loopback_and_normal_viewer(git_repo):
@@ -33,6 +39,16 @@ def test_cli_refuses_remote_bind_before_server_start(git_repo, monkeypatch):
                              "--vault", str(git_repo)], capture_output=True, text=True, timeout=5)
     assert result.returncode == 1 and result.stdout == ""
     assert "Portal requires a loopback host" in result.stderr
+
+
+def test_matching_etag_returns_not_modified_without_a_body(client):
+    first = client.get("/api/version")
+    etag = first.json()["etag"]
+    assert first.headers["etag"] == f'"{etag}"'
+    matched = client.get("/api/version", headers={"If-None-Match": f'"{etag}"'})
+    assert matched.status_code == 304
+    assert matched.content == b""
+    assert client.get("/api/version", headers={"If-None-Match": '"missing"'}).json()["etag"] == etag
 
 
 def test_version_etag_tracks_visible_commit_and_uncommitted_bytes(client, git_repo, monkeypatch):

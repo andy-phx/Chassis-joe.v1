@@ -1,5 +1,6 @@
 """Local, transport-independent record mutations. Caller identity is explicit."""
 
+import re
 from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -10,7 +11,7 @@ from chassis.atomic import vault_lock
 from chassis.audit import audited
 from chassis.identity import caller_id
 from chassis.errors import AuthorizationError, ConflictError, NotFoundError, WriteError
-from chassis.git import Identity, commit_file, ensure_clean, ensure_repository, has_record_changes
+from chassis.git import GitError, Identity, commit_file, ensure_clean, ensure_repository, has_record_changes, run_git
 from chassis.markdown import ParsedRecord, RecordFileError, parse_record, read_frontmatter
 from chassis.models import RECORD_TYPES, Record, RecordId, RecordType
 from chassis.policy import authorize_writer, require_grant, require_clearance, visible_records, can_read_record
@@ -19,12 +20,25 @@ from chassis.transactions import persist_record, refresh_committed
 from chassis.validation import read_vault, validate_records
 
 IMMUTABLE = {"id", "version", "updated_at"}
+MAX_RECORD_BODY = 64 * 1024
+
+
+def _require_body_limit(body):
+    if len(body.encode()) > MAX_RECORD_BODY:
+        raise WriteError("Record body exceeds the edit limit")
 
 
 class RecordStore:
-    def __init__(self, root: Path, token=None):
+    def __init__(self, root: Path, token=None, *, identity=None, normal_only=False):
         self.root = Path(root).resolve()
         self.token = token
+        self.identity, self.normal_only = identity, normal_only
+
+    def _authorize_update(self, agent):
+        policy = authorize_writer(self.root, agent, self.token)
+        if self.normal_only and policy.agents[agent].clearance != "normal":
+            raise AuthorizationError("Write not permitted")
+        return policy
 
     def _find_path(self, identifier: str) -> Path:
         paths = []
@@ -74,16 +88,19 @@ class RecordStore:
     def _validate_sources(self, items, policy, agent):
         try:
             return validate_records(self.root, items, policy)
-        except RecordFileError:
+        except RecordFileError as exc:
             # Whole-vault validation can name records unrelated to the write target.
-            if all(can_read_record(item.record.model_dump(), policy, agent) for item in items):
+            visible = {item.record.id for item in items if can_read_record(item.record.model_dump(), policy, agent)}
+            named = set(re.findall(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", str(exc)))
+            hidden = {item.record.id for item in items} - visible
+            if not named & hidden:
                 raise
             raise RecordFileError("Records unavailable; source validation failed") from None
 
     @audited("update_record")
     def update_record(self, identifier: str, changes: Mapping, expected_version: int,
                       agent: str) -> dict:
-        policy = authorize_writer(self.root, agent, self.token)
+        policy = self._authorize_update(agent)
         if not isinstance(changes, Mapping):
             raise WriteError("changes must be an object")
         changes = dict(changes)
@@ -95,11 +112,13 @@ class RecordStore:
             raise WriteError("expected_version must be a positive integer")
         if "body" in changes and not isinstance(changes["body"], str):
             raise WriteError("body must be a string")
+        if "body" in changes:
+            _require_body_limit(changes["body"])
         # Authorize both scopes from frontmatter before reading any record body.
         self._check_scopes(identifier, changes, policy, agent)
-        identity = Identity.from_env("AGENT")
+        identity = self.identity or Identity.from_env("AGENT")
         with vault_lock(self.root):
-            policy = authorize_writer(self.root, agent, self.token)
+            policy = self._authorize_update(agent)
             self._check_scopes(identifier, changes, policy, agent)
             current, original = self._read_current(identifier)
             path = current.path
@@ -109,6 +128,7 @@ class RecordStore:
             ensure_repository(self.root)
             ensure_clean(self.root, path)
             body = changes.pop("body", current.body)
+            _require_body_limit(body)
             timestamp = max(datetime.now(timezone.utc), current.record.updated_at + timedelta(microseconds=1))
             fields = current.record.model_dump() | changes | {
                 "version": current.record.version + 1, "updated_at": timestamp}
@@ -116,8 +136,19 @@ class RecordStore:
             if record.type != current.record.type:
                 raise WriteError("type cannot change the stable record path")
             require_grant(policy, agent, record.venture, record.type)
-            proposed = ParsedRecord(path, record, body)
             items = self._read_sources()
+            if "depends_on" in changes:
+                # Any proposed id the caller cannot see is invalid, even if it is already stored.
+                merged = self._merge_stored_dependencies(
+                    current.record.depends_on, record.depends_on, items, policy, agent)
+                record = record.model_copy(update={"depends_on": merged})
+            else:
+                # A title edit does not recheck stored links. Drop ids whose records are gone
+                # so the save is not rejected for a deleted hidden dependency.
+                known = {item.record.id for item in items}
+                record = record.model_copy(update={"depends_on": [
+                    dependency for dependency in record.depends_on if dependency in known]})
+            proposed = ParsedRecord(path, record, body)
             self._validate_sources([proposed if item.record.id == identifier else item
                                     for item in items], policy, agent)
             references = self._visible_dependencies(proposed, items, policy, agent)
@@ -143,6 +174,7 @@ class RecordStore:
         body = fields.pop("body", "")
         if not isinstance(body, str):
             raise WriteError("body must be a string")
+        _require_body_limit(body)
         record = Record.model_validate(fields | {"type": record_type, "version": 1,
                                                 "updated_at": datetime.now(timezone.utc)})
         require_grant(policy, agent, record.venture, record.type)
@@ -157,6 +189,7 @@ class RecordStore:
                 raise WriteError(f"{record.id}: duplicate ID", id=record.id)
             path = self.root / "records" / f"{record.type}s" / f"{record.id}.md"
             proposed = ParsedRecord(path, record, body)
+            self._require_readable_dependencies(proposed, items + [proposed], policy, agent)
             self._validate_sources([*items, proposed], policy, agent)
             ensure_repository(self.root)
             references = self._visible_dependencies(proposed, items, policy, agent)
@@ -195,6 +228,25 @@ class RecordStore:
         expanded = expand_template(self.root, template, fields)
         return self._create_record(template, expanded | {"venture": venture, "parent": venture}, agent)
 
+    def _visible_ids(self, items, policy, agent):
+        rows = [item.record.model_dump(mode="json") for item in items]
+        return {row["id"] for row in visible_records(rows, policy, agent)}
+
+    def _merge_stored_dependencies(self, stored, proposed, items, policy, agent):
+        """Keep stored hidden ids. Reject every proposed id the caller cannot see."""
+        visible = self._visible_ids(items, policy, agent)
+        if any(dependency not in visible for dependency in proposed):
+            raise WriteError("invalid dependency")
+        caller_visible = [dependency for dependency in proposed if dependency in visible]
+        hidden = [dependency for dependency in stored if dependency not in visible]
+        return caller_visible + [dependency for dependency in hidden if dependency not in caller_visible]
+
+    def _require_readable_dependencies(self, proposed, items, policy, agent):
+        """Missing and unreadable dependency ids are the same refusal, with no id in the error."""
+        visible = self._visible_ids(items, policy, agent)
+        if any(dependency not in visible for dependency in proposed.record.depends_on):
+            raise WriteError("invalid dependency")
+
     def _visible_dependencies(self, proposed, items, policy, agent):
         rows = [item.record.model_dump(mode="json") for item in items
                 if item.record.id != proposed.record.id] + [proposed.record.model_dump(mode="json")]
@@ -226,7 +278,17 @@ class RecordStore:
             policy = authorize_writer(self.root, agent, self.token)
             self._check_scopes(path.stem, {}, policy, agent)
             ensure_repository(self.root)
-            records = self._validate_sources(self._read_sources(), policy, agent)
+            items = self._read_sources()
+            dirty = next((item for item in items if item.path == path), None)
+            if dirty is not None:
+                try:
+                    head = parse_record(run_git(self.root, "show", f"HEAD:{relative.as_posix()}"), path).record
+                except (GitError, RecordFileError):
+                    head = None
+                if head is not None and list(dirty.record.depends_on) != list(head.depends_on):
+                    self._merge_stored_dependencies(
+                        head.depends_on, list(dirty.record.depends_on), items, policy, agent)
+            records = self._validate_sources(items, policy, agent)
             item = next((item for item in records.values() if item.path == path), None)
             if item is None:
                 raise WriteError(f"{relative}: record path not found")

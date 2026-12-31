@@ -1,0 +1,24 @@
+# Render Blueprint for the shared Chassis board.
+# Create it from the Render Dashboard: New > Blueprint > pick this repository.
+# Step-by-step instructions are in deploy/README.md under "Andy's Render service".
+services:
+  - type: web
+    name: chassis
+    runtime: docker
+    branch: main
+    dockerfilePath: ./deploy/Dockerfile
+    dockerContext: .
+    # Starter is the smallest paid plan. Persistent disks need a paid plan.
+    plan: starter
+    numInstances: 1
+    # Every merge to main deploys, but only after the GitHub CI tests pass.
+    autoDeployTrigger: checksPass
+    disk:
+      name: chassis-vault
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      # Shared browser password. The username is "demo". Render asks for the value
+      # when the Blueprint is created and keeps it secret.
+      - key: DEMO_PASSWORD
+        sync: false

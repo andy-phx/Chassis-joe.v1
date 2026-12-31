@@ -1,5 +1,343 @@
 # Findings
 
+## Open work for Andy | November 19, 2026
+
+The planning register predates several merged fixes. The [recipient backlog](ANDY-ROADMAP-AND-BACKLOG.md#working-backlog) carries the unresolved slow-save result (I-043), malformed-input behavior (I-039), recovery coverage (I-042) and native iPhone proof (I-003) forward with their original IDs. I-038 and I-041 have merged. The tested local MCP update, the Android probe on a separate board and the outstanding native iPhone write into Chassis are three different observations.
+
+The latest draft rehearses persistence with a Docker volume. The hosted sandbox still runs the earlier temporary-storage build. Independent hosted Git attribution, chief write, exact HEAD after the refused request and timed restart recovery remain open. Andy can test the product decision locally without changing the service.
+
+## Transition to Andy | November 18, 2026
+
+The November 16 upload is an early checkpoint. The current canvas and the disk-backed Docker rehearsal are on later branches. The local demo can be run from the source export using fresh credentials, independently of Joe's GitHub or Render accounts. The hosted sandbox continues to use ephemeral storage. Its live working vault was not copied. [Recipient guide](START-HERE-ANDY.md)
+
+The original application source is 329e0faa10df33998396795f2ab53c4829047867. The package was checked against its Git tree and the restored history passed fsck. Local API, Firefox, MCP, restart and suite results are recorded in the [handoff acceptance entry](evidence/acceptance.md).
+
+## Sandbox edits survive container replacement on the same disk | November 18, 2026
+
+The previous startup created the vault inside a temporary directory and removed it on shutdown. Commit `2b87075911fed91b34d34aa5f99c054750cfd0e5` keeps the Git checkout, records and per-vault state under `/var/data/current`. Startup rotates the viewer and editor credentials through the existing CLI. Existing Git history stays intact. A reset marker inside the active vault requests a fresh seed for the next start. A failed seed leaves the current board available on disk.
+
+[CI run 80](https://github.com/jderomanis1/chassis/actions/runs/44395260148) passed all three jobs on attempt 1. After container replacement, Git still linked Homer's commit to the original canvas-editor save. After an explicit reset, the board returned to its seeded records and one baseline commit. [Rehearsal details](evidence/acceptance.md)
+
+Adding a Render disk triggers a deploy. An empty disk does not import the running service's ephemeral checkout. The proposed 1 GB mount costs an additional $0.25 per month. The live cutover and verification await Joe's approval. [Render disk documentation](https://render.com/docs/disks) · [Pricing](https://render.com/pricing)
+
+## Hosted sandbox findings | November 18, 2026
+
+After Joe enabled repository access for the Render GitHub App, the create request succeeded. Render reported the reviewed PR head `3ff1106ad1e813c64e0da3b6e085ae5626662c24` live on one Starter instance with automatic deploys off. The difference from the Docker-rehearsed source `d0f19a7` was four Markdown files.
+
+On the hosted board, a second Firefox browser picked up the Acme edit without reloading. The same title remained available on the first venture click after 1,354.6 idle seconds. A wrong password returned 401. A validly authenticated cross-site write returned 403, with matching title, version and undo entry before and after. The save response contains the vault commit SHA. Direct Git history, the chief CLI write and timed restart recovery still require operator access to the running instance. [Hosted observations](evidence/acceptance.md)
+
+## Render refused the private source repository | November 18, 2026
+
+GitHub confirmed the requested PR head and branch. Render rejected service creation before assigning a service or deploy ID. The private repository URL matches the GitHub URL format listed in the HTTP 400 response. The workspace inventory before and after the request contained the same two unrelated services. The exact cause of the failed repository fetch is unconfirmed. The first thing to check is whether the Render GitHub App can select `jderomanis1/chassis` through the connected Git deployment credential. A change under `deploy/` cannot grant repository access. [Request and response](evidence/acceptance.md)
+
+Joe confirmed December 1, 2026 as the last day of the single Starter instance exception. The reviewer closed the `door.mjs` comparison. The prior Docker rehearsal still stands. The first-click result after 20 idle minutes and the open browser's recovery time after a restart both require a live sandbox.
+
+## Hosted fictional vault | November 18
+
+The unchanged portal expects its loopback Host and Origin on writes. The deployment front door authenticates each request and checks the exact public Host, browser Origin and same-origin fetch metadata before translating the authority to loopback. The original CSRF, content type, size, grants and record-version checks still execute inside the portal. The user-named `door.mjs` did not accompany the request. Comparison with that reference remains open.
+
+Six focused checks passed locally. A real local HTTP rehearsal separately returned 401, 200 and 403 for wrong password, same-origin edit and cross-site edit. The denied request used valid authentication and CSRF and left HEAD unchanged. The meeting helper recorded a chief-of-staff CLI write and printed it above the canvas-editor write and baseline with their changed paths. No new product endpoint was needed. Local Chromium failed before navigation with a socket permission error. [Image rehearsal and checks](https://github.com/jderomanis1/chassis/pull/13/checks)
+
+No Render plan was used at this checkpoint. Render's Free plan sleeps after 15 idle minutes and provides no shell into the live instance. The live shell is available on paid web compute, which stays awake while idle. The repository has a separate restriction on paid infrastructure. The supplied authorization names the deployment exception. [Render shell support](https://render.com/docs/ssh) · [Free service behavior](https://render.com/docs/free) · [Meeting runbook](deploy/README.md)
+
+## Cedar Rentals flick after reload, November 18
+
+**30 passed, 0 failed.** GitHub Actions ran `tests/e2e/x1.spec.mjs:10` in Chromium with `--repeat-each=30 --workers=1 --retries=0` at `41fbd26`. Each execution used a fresh fictional vault. [CI run](https://github.com/jderomanis1/chassis/actions/runs/44357179794) · [Playwright log](https://github.com/jderomanis1/chassis/actions/runs/44357179794/job/134988317567#step:7:1)
+
+At `4a7ce79`, the test starts listening for the layout PUT before each navigation. On page load, the canvas schedules this save from React Flow’s `onMoveEnd`. Waiting for its successful response after reload puts the Cedar measurement after the fit animation. The first wait also finishes the original page’s fit save before the H key. The test still flicks with the mouse, checks that the hidden count reaches two, restores both cards and verifies the vault commit. The earlier 29/30 diagnosis and its trace are preserved below.
+
+The full suite passed on the PR #12 head `0b75280` and again on [merge `a4ec2abfeaadf33762e7640cac77b81624087357`](https://github.com/jderomanis1/chassis/commit/a4ec2abfeaadf33762e7640cac77b81624087357). Core, portal and all-extras passed on attempt 1 in both runs. `git diff --exit-code` between the merge and the PR head returned 0 with no output. Both commits point to tree `af58b2cb6d38af712990f94331eec1160bacba06`. [CI run 73](https://github.com/jderomanis1/chassis/actions/runs/44358301206) · [CI run 74](https://github.com/jderomanis1/chassis/actions/runs/44364117712)
+
+## Flick-hide diagnosis, November 18
+
+**29 passed, 1 failed (N = 30).** GitHub Actions ran only `tests/e2e/x1.spec.mjs:10` on Chromium at `21239f1`, based on `e371fdf`, with one worker, zero retries and a fresh fictional vault per execution. The third execution failed (`repeat2` in Playwright). All 30 completed. [Diagnosis run](https://github.com/jderomanis1/chassis/actions/runs/44349874303) · [Job log](https://github.com/jderomanis1/chassis/actions/runs/44349874303/job/134962276007#step:7:1)
+
+**Cause in the captured failure.** The test measured Cedar Rentals while the canvas was fitting the view after reload. By mouse-down, the card had moved away from the stored coordinates. The trace shows zoom changing from 0.954 to 0.579 between locating Cedar and pressing at (1158, 348). Immediately after the press, the canvas pane acquired the `dragging` class. Moving the pointer to (0, 0) panned the viewport by exactly (−1158, −348). Cedar’s stored position stayed at (936, 0).
+
+| Failure | Did the layout PUT return? | Did Show hidden update? |
+| --- | --- | --- |
+| Execution 3 of 30 | Yes. Both post-reload PUTs returned HTTP 200. Both requests and responses listed only `venture-juniper` as hidden. The test’s response wait resolved on the first PUT. | The H key had advanced the count to 1. After the flick, the six-second assertion never saw `Show hidden (2)`. The failure snapshot still showed `Show hidden (1)` and Cedar Rentals. |
+
+The archive contains the JSON results, error context and `flick-results/x1-H-and-a-flick-hide-a-card-without-deleting-it-repeat2/trace.zip`. GitHub lists December 18, 2026 as the artifact expiry. [Download failure trace and report](https://github.com/jderomanis1/chassis/actions/runs/44349874303/artifacts/14448222002)
+
+Run 67 reached the same assertion after a layout PUT response, and its error snapshot also showed one hidden card and Cedar still present. That run had tracing disabled, so its pointer target remains unknown. The timing race above was observed in execution 3 of this sample. [Run 67](https://github.com/jderomanis1/chassis/actions/runs/44336259129/job/134913708916#step:12:1)
+
+## Demo intro audio | November 18
+
+The portal used `default-src 'none'` without a media directive. A local MP3 would therefore be blocked. The I-002 merge `cd07e0d67ccc98f6cdc6b22082c628878e62a7d0` on `step7-c1-write` adds `media-src 'self'` and tests the exact directive. Playback starts at document boot, outside the React component, with click and keydown listeners installed only after an autoplay denial. Each gesture removes both listeners before retrying.
+
+Joe supplied the approved `am_michael` MP3 after the initial wiring draft. The file is 222,764 bytes and its SHA-256 matches his requested digest. Frontend public assets and the packaged portal use identical bytes. The local notices include the Kokoro voice attribution and Apache-2.0 license.
+
+The source is 48 kHz stereo and peaks at -2.0 dBTP. At the selected gain of 0.35 the measured output peak is -11.1 dBTP with integrated loudness of -25.1 LUFS. The canvas has no other audio playback calls in its current source. A physical-device listening check will establish the balance with the actual demonstration setup.
+
+The actual-clip browser run caught console 404s after playback. The boot page now supplies an inline favicon so Chrome can resolve its implicit icon without another request. The emulated phone check follows the visible editing indicator through the outage. The separate connection label is hidden below 700 px by the existing layout.
+
+**Open flake in card flick.** `tests/e2e/x1.spec.mjs:10` (H and a flick hide a card without deleting it) failed in run 67 at `7ff7df9` and passed in run 68 at `10d27598`. Neither the flick implementation nor its test changed between those commits. The only product edit was an inline favicon in the source and packaged HTML. The cause was unknown at that checkpoint. The November 18 diagnosis above covers a later traced failure. [Run 67 failure](https://github.com/jderomanis1/chassis/actions/runs/44336259129/job/134913708916#step:12:1) · [Run 68 pass](https://github.com/jderomanis1/chassis/actions/runs/44337935376/job/134919615965#step:12:1) · [Commit comparison](https://github.com/jderomanis1/chassis/compare/7ff7df9...10d27598)
+
+The browser suite for INC-1a ran inside the all-extras job. The [step log](https://github.com/jderomanis1/chassis/actions/runs/44326795343/job/134880143975#step:12:1) records 80 passed. Joe's live outage check remains on the Thursday and Saturday run sheets.
+
+## INC-1a handoff findings, November 18
+
+The original PR #9 head `601ca5da` measured 59 raw product lines. Separate statements shared lines in the pointer listener and its cleanup. The revised source relies on React Flow for the pan gesture, records the attempted move for the outage notice, and declares each control's pause description when React renders it. This also covers controls that appear after the connection drops. The header keeps its existing `.mode.mono` styling in both themes.
+
+## I-038 wrong-record edit
+
+A long title saved on one card made the details strip grow, so the next
+double-click landed on the card below and saved that other record. The strip
+is now a single fixed line. Notices, search hits, and Show hidden overlay the
+canvas. Navigation clears the hover text. The full title stays available in
+the strip name and the editor header.
+
+## Read-path follow-up
+
+These notes are engineering evidence on `cursor/read-path-followups-8f6d`,
+based on `step7-c1-write` at `eb37a42`. They are not an independent review.
+Main is still `42f0fa0`.
+
+- A stored dependency whose record was deleted made the portal index fail graph
+  validation, so version, snapshot, and undo returned 500. Portal reads now skip
+  that id before validation. A deleted hidden target and a missing id take the
+  same path and neither id is returned. A library list still fails when a
+  deletion breaks a relationship.
+- The write guard no longer names `chief-of-staff`. Normal clearance is the
+  rule, and the restricted chief still cannot write through the portal.
+- The overview camera check waits until two frames agree. It does not use a
+  longer sleep.
+- Editor inputs are 44 pixels tall. On a 375 pixel wide screen the task card
+  stays large enough to tap and that tap opens the editor. The phone minimap
+  and zoom controls are hidden so they do not cover the card.
+
+## Monday demo UAT fixes
+
+These notes are engineering evidence at `c335ad2` on `cursor/uat-canvas-fixes-8f6d`. They are
+not SecOps, QE, or Code Reviewer approval. Main is still `42f0fa0`. CI run
+`44210561714` on that commit is success.
+
+- The canvas waited on a 5 second poll, so a disk edit could take just over 5
+  seconds. It now checks `/api/version` every 1 second with `If-None-Match`.
+  An unchanged etag is a 304 with an empty body.
+- Undo lived only in the page. After a reload the button did nothing. The page
+  now reads the editor's commits and sends the prior visible fields as a new
+  update. A second commit is added. History is not rewritten. A commit whose
+  record the viewer cannot see is left out of the list, so the list, its count,
+  and its etag match a history that never had that commit. A viewer who can
+  see the record still gets the entry.
+- Resending a stored hidden `depends_on` id returned 200. That confirmed the
+  guess and, sent alone, cleared the visible list. Any proposed id the caller
+  cannot see is now the same 400 as a missing id, with no commit. Visible ids
+  still keep the stored hidden ids on disk.
+- A title edit ran full graph validation, so a hidden dependency whose record
+  had been deleted returned 400. The title edit now drops ids that no longer
+  name a record and saves. A hidden id whose record still exists stays in the
+  file and stays out of the response. The portal PATCH was still 400 because
+  the index refresh validated the vault before that drop. The write path now
+  checks visibility without that graph check, then the store drops the missing
+  id and saves. Index reads still reject a vault whose relationships are broken.
+  `commit-human` uses the same unseen-id refusal when the working tree adds a
+  dependency the caller cannot see. An unchanged list is not rechecked.
+- A second edit of the same card could send the version from the first paint.
+  That version changed only when a later reload committed, so a fast second
+  save received 409 and undo could apply against the old card. Save and undo
+  now stamp the version and the fields from the response onto the card before
+  the editor closes. The local run that reported 22 passed used Google Chrome
+  and won that race. CI run `44208147816` used Playwright Chromium and lost it:
+  the second save returned 409, undo left the card in progress, and the MCP
+  update stayed green. A later local rerun also returned 409, so the miss was
+  timing, not a Chrome-only difference. Run `44210561714` on the stamp is
+  green, including those three Playwright cases.
+- A venture tile, the zoomed cards, initiative progress, and the graph task
+  count are all taken from the visible rows. Adding or deleting a restricted
+  task does not change those numbers. Acme in the demo vault shows 5 tasks in
+  each of those places. The restricted task is the sixth file and is not shown.
+- The first save in a live pass could commit a short title such as `UA` and
+  the next save then said the record changed elsewhere. The title field is a
+  controlled input. Submit read the React state from the previous render, so a
+  submit in the same turn as an input event stored only the characters already
+  flushed (the live pass stored `UA`). A second submit then sent the rest of
+  the title with the old version and received 409. Save now reads the form
+  fields at submit time and ignores another submit while the first request is
+  open. The 409 text says the edit was not saved and offers Reload.
+- Focus moves into the title field when the editor opens and back to the card
+  after save or cancel. Connection handles and the canvas wrapper are not tab
+  stops. The named controls are at least 44 pixels on screen. Edit is inside
+  the zoomed canvas, so it scales back up when the camera is zoomed out.
+- The minimap sat on top of cards. Fit leaves a corner clear, including after
+  Back to all and after the window is resized. A camera check allows one pixel
+  of drift so a fractional transform does not fail the suite.
+- A long unbroken title wraps inside the tile instead of spilling out.
+- Theme, Close editor, Save, and the skip link are at least 44 pixels. Escape
+  closes the editor and returns focus to the card. Enter on a focused card
+  opens the editor, and Enter in Next step submits it. The React Flow credit
+  stays visible and is not a tab stop. The page body can take focus and shows
+  an inset ring, because an outside outline is clipped.
+- A repeated `depends_on` id uses the generic error envelope and does not
+  include the id.
+
+## Hidden dependency updates
+
+A normal writer can hold a task whose `depends_on` already names a restricted
+record. Before this change, a title-only update returned `invalid dependency`
+and did not save. A PATCH that sent only the visible dependency list returned
+200 and deleted the hidden id from the file.
+
+`RecordStore.update_record` now splits those cases:
+
+- When `depends_on` is absent, the stored list is left unchanged and is not
+  checked again. A title or next-step edit saves.
+- When `depends_on` is present, every proposed id the caller cannot see is
+  rejected, including an id that is already stored. A stored hidden id, a new
+  hidden id, and a missing id all raise `invalid dependency`, with the same
+  body, no id in the error, no file write, and no commit. The earlier rule that
+  skipped ids already stored is withdrawn because a 200 confirmed the guess.
+- The stored list is the caller's visible ids, in the caller's order, followed
+  by hidden ids that were already stored. The caller cannot remove or reveal a
+  link they cannot see. The update response and later reads still omit those ids.
+
+REST PATCH, MCP `update_record` (handler and stdio), the canvas link gesture,
+and undo all go through that update. `create_from_template` has no stored list.
+Every dependency on a new record is new, so a hidden id and a missing id still
+fail the same way and write nothing.
+
+This is local engineering evidence. It is not SecOps, QE, or Code Reviewer
+approval. Main is still `42f0fa0`.
+
+## Review fixes: observed at a5cd405
+
+These notes are engineering evidence on `cursor/step7-canvas-d0a6`. They are not
+SecOps, QE, or Code Reviewer approval. Main is still `42f0fa0`.
+
+- A writer must be able to read every `depends_on` id. A missing id and an
+  unreadable id both return `invalid dependency`, with the same status and body,
+  and the record file is unchanged. The canvas link gesture only offers visible
+  tasks. Commit `653261e`.
+- A second undo of the same card stores the version returned by the first undo.
+  A stale undo is dropped and the canvas says `nothing to undo`. Commit `5cad208`.
+  The browser test waits for the venture graph refresh before the next edit.
+- GET `/api/layout` filters ids the viewer cannot see and does not rewrite the
+  file. A later PUT still drops those ids. Commit `ee71feb`. The earlier note
+  that a read deletes invisible ids describes `4f87fc3` only.
+- `::1` is an accepted loopback bind, with `127.0.0.1`. Other hosts stay refused.
+  Commit `51d8d05`.
+- Library create and update refuse a record body over 64 KiB and leave the vault
+  unchanged. Commit `8319c13`.
+- A post-commit audit failure still leaves the record commit in place and returns
+  500 with `committed`, `commit`, and `current_version`. The commit is already
+  durable. Resetting HEAD can delete a newer commit, and a failed reset would
+  hide those recovery facts. Commit `520a639` records that reason. The behavior
+  itself is `8033bf2`.
+- Fixture and demo repositories set `commit.gpgsign` false. A host signing key
+  is not part of a local fictional commit. Commit `1aa0bfd`.
+
+## Step 7 stretch: observed after f544ea4
+
+X1, X2, and X3 are on `cursor/step7-canvas-d0a6`. The earlier F1-F6 Playwright
+file still passes with them.
+
+- H or a drag released at the canvas edge stores the card id in layout `hidden`.
+  Show hidden puts those cards back. Neither path writes a record or a Git commit.
+- The command bar is Ctrl/Cmd+K. `interpret(command, ventures)` returns an intent
+  for exactly: zoom into a venture, show only blocked, show all, clear all but
+  active, fit, and back. A later voice path can call that function or pass the
+  same intent. Unknown text shows the supported list. Venture names fuzzy-match,
+  and a tie stays unknown.
+- Active means unfinished venture work, or a task/initiative that is in progress
+  or blocked. Blocked means a blocked task or a venture with a blocked count.
+- Dragging from one task handle to another PATCHes `depends_on`. A cycle or a
+  non-task target shows the library message and does not commit. A task may
+  depend only on a task. The existing cross-venture dependency case still passes.
+  Validation text that names a hidden record stays generic.
+- Hover details sit in a strip above the canvas. The camera fits once, after
+  fonts are ready. A command that changes the visible set fits again after those
+  cards are on screen.
+- A fresh detached checkout of `1cb92f4` passed the locked full, core, and
+  portal suites, plus npm test, contrast, a clean production audit, two
+  identical builds, and a solo Playwright run of 13 tests. No product fix was
+  required. The counts are in `evidence/acceptance.md`.
+
+## Step 7 canvas: observed at 60f91d1
+
+The canvas branch is `cursor/step7-canvas-d0a6`, based on `step7-c1-write` at
+`b54944d`. Main is still `42f0fa0`. Chrome launched under Playwright. The checks
+below are engineering evidence only.
+
+- F1 through F6 run against `chassis demo-init`. The page shows seven venture
+  tiles from `/api/snapshot`, colors them from `health.color`, and opens a
+  venture through the hash route. Dragging writes `/api/layout`. A reload keeps
+  those positions. An etag change updates a title without moving the camera.
+- Double-click edits title, status, next step, blocker reason, and due date
+  through PATCH. Undo sends the prior values as its own editor commit. A stale
+  version shows "Changed elsewhere. Reloaded the latest." and does not keep the
+  rejected title. With writes reported off, Edit and Undo are absent.
+- A real stdio `update_record` from chief-of-staff turned `task-lumen-launch-2`
+  red within the five-second poll. `git log` showed that chief-of-staff commit
+  and, for canvas saves, `canvas-editor <canvas-editor@chassis.local>`.
+- Search renders `/api/search` titles as text. An `<img onerror>` title stayed
+  inert. Restricted id, title, owner, and partial body were absent from the DOM,
+  the layout file, and the built bundle.
+- The final middleware audit append can fail after the record commit. The HTTP
+  body now keeps `committed`, `commit`, and `current_version`. A layout write has
+  no commit to report, so that audit failure stays a generic audit error.
+- Reading a valid layout now deletes ids the viewer can no longer see. Corrupt
+  layout files are still returned as empty and are not rewritten.
+- The venture graph uses dagre. Parent and dependency edges are visible, and
+  blocking edges are red, but the arrangement is not the prototype's lane map.
+  Overview tiles use a three-column grid because those nodes have no edges.
+  The hover card can cover a neighboring tile. Both are presentation limits, not
+  data leaks.
+- Fit-to-view runs again after fonts load. That second fit can move the camera
+  once during startup. It does not run again on the five-second refresh.
+- X1 hide, X2 command bar, and X3 dependency linking are not implemented.
+- No fresh detached all/core/portal install matrix was repeated in this session.
+  The working tree passed 696 tests. Original fixtures, `agents.yaml`,
+  `pyproject.toml`, and `uv.lock` were not edited.
+
+## Step 7 resume: observed at 83b8d61
+
+C1/C2 are implemented on `step7-c1-write`. Main remains at 42f0fa0, with every
+prior documentation/runtime checkpoint preserved. The complete supplied source
+pack is copied unchanged under docs/reference/step7 after manifest verification.
+The working demo moved to Monday, November 23 morning, America/Phoenix.
+
+- Guard d3af932 requires explicit writes, a separate proven normal editor,
+  exact local headers, session CSRF, bounded JSON, audit, and a launch rate cap.
+  Record route 639d607 uses the existing library update and explicit editor Git
+  identity. Tests prove version refusal, one attributed record commit, and generic
+  hidden/missing/ungranted responses. No viewer credential is sent to the browser.
+- C2 1bcdf60 saves filtered per-viewer layout with the shared lock/atomic writer.
+  Missing/corrupt layouts are empty. Invalid coordinates and symlinks are refused.
+  Newly invisible IDs disappear from responses and the next saved layout. An old
+  local layout can retain a formerly visible ID until it is next saved; APIs
+  filter it before returning it. Plaintext disk access remains outside isolation.
+- Fresh locked clones of 83b8d61 pass 695 all-extras, 512 core (8 skipped), and
+  660 portal-only tests (7 skipped, one existing TestClient warning). All clones
+  remain clean. Original records/policy/Python dependency files match 523a8a5.
+- The extended 95-test leak run has zero matches in 31 captures/200 segments,
+  including partial-body patterns. A separate actual loopback HTTP check serves
+  all 21 built files, exercises eight GET routes and PATCH/PUT on a new demo vault,
+  and observes one editor-authored record-only commit. API/layout/bundle patterns
+  are absent. None of this establishes the UI live loop.
+- F1 scaffold 83b8d61 preserves the approved fonts/colors/theme. Four JavaScript
+  checks and both 64-pair contrast checks pass. Locked reinstall/build reproduces
+  21 file hashes. Production npm audit is zero; licenses for 30 packages are saved.
+- Browser launch is blocked before navigation. Chromium's local Unix-socket call
+  returns Operation not permitted. Elevated execution was automatically rejected
+  because sandbox permission requests are disabled. The safer isolated headless
+  shell also failed to download a valid archive. Five browser cases are blocked,
+  with no screenshots or DOM/UI verification. No access control was bypassed.
+
+**Unfinished:** F1 browser verification; all F2-F6 interactions and evidence;
+X1-X3; independent C1/C2 SecOps review before merge; independent QE/Code Reviewer
+checks. The new UI is only a shell, not a working command canvas.
+
+**Review follow-up:** The middleware appends an audit event after a handler
+returns. Fault injection of that append after a successful record commit is not
+covered yet. Check that the failure response retains committed/version recovery
+facts; the tested library-error mapping alone does not prove this outer path.
+
+Feature work stopped on the genuine browser execution blocker, as instructed.
+The handoff has the exact continuation prompt. Original prototype screenshots
+under reference/step7 are design inputs and must not be presented as build proof.
+
 ## Step 1: observed
 
 - All 13 fictional records pass schema and relationship validation.

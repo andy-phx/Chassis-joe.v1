@@ -1,6 +1,109 @@
 # Chassis project handoff
 
-**Checkpoint date: 2026-11-17. Step 7 PARTIAL: C-1, C0, C3 complete; required security/design sources missing.**
+## Render setup for Andy's shared board | December 13, 2026
+
+Andy now leads Chassis, with Sherry building and reviewing. Andy wants one hosted board on Render that both can edit, then the features from his Claude Artifact canvas (`claude-canvas` branch) ported into `frontend/`. Branch `sherry/phase1-render-setup` starts from the handoff branch (`a8dd564`, a fast-forward of `main`) and adds:
+
+- `AGENTS.md` rewritten for Andy's direction: Render hosting approved, branch and pull request workflow, real data still gated.
+- `render.yaml`: one Starter Docker service from `main`, 1 GB disk at `/var/data`, `DEMO_PASSWORD` secret, deploy after CI passes.
+- `deploy/start.py`: a Render pull request preview (`IS_PULL_REQUEST=true`) without a disk now starts on a scratch sample board. Production still refuses to start without its disk. Tests in `tests/test_hosted_runtime.py`.
+- `deploy/README.md`: Andy's step-by-step Render setup, including turning on previews.
+
+**Verified:** 735 Python tests pass locally. `deploy/start.py` ran locally in preview mode: wrong or missing password returned 401, the right password returned 200 with writes enabled.
+**Not verified:** the Docker image was not built here, and nothing has run on Render yet. Whether Render attaches the disk to previews is unconfirmed; the scratch fallback covers both cases.
+
+**Next chat prompt**
+
+> Read AGENTS.md and this entry. Confirm the Render service is live from `main`, then port Andy's canvas features from `claude-canvas` in small pull requests, starting with the plus button on every card and the nesting rules.
+
+## Andy's roadmap and scope decisions | November 19, 2026
+
+The [recipient roadmap and backlog](ANDY-ROADMAP-AND-BACKLOG.md) reconciles the November 17 proposal and project issue register with application commit `329e0fa`, the exported source. It gives Andy the next scope and priority decision. The handoff branch started this documentation update at `3ee21a8`. GitHub and Render still show integration `94974a2`, open draft PR #13 at `329e0fa`, and live deployment `3ff1106`. See [verification](evidence/acceptance.md) and [remaining gaps](FINDINGS.md).
+
+**Next chat prompt**
+
+> Homer, read ANDY-ROADMAP-AND-BACKLOG.md and START-HERE-ANDY.md on the handoff branch. Check the live refs. Trace one fictional cross-venture dependency. Rank three choices for Andy, cite evidence and propose one small test. Ask which outcome he wants before changing code or infrastructure.
+
+## Andy transition | November 18, 2026
+
+Joe requested an independent handoff for Andy and Homer. [Start here](START-HERE-ANDY.md). The application was exported from 329e0faa10df33998396795f2ab53c4829047867 on draft PR #13. The integration canvas remains at 94974a2 and the hosted sandbox at 3ff1106. The handoff branch records this transition separately. [Acceptance evidence](evidence/acceptance.md)
+
+**Next chat prompt**
+
+> Read START-HERE-ANDY.md on handoff/andy-transition-2026-11-18. Trace one fictional task through storage, the connector and the canvas. Recommend what Andy can keep, adapt or omit and one small experiment. Let Andy choose before changing the build.
+
+## Persistent sandbox vault | November 18, 2026
+
+Draft PR #13 started this increment at `2737881e80d1968c71f412df207a6e75a664fabd`. Commit `2b87075911fed91b34d34aa5f99c054750cfd0e5` moves the fictional Git checkout to `/var/data/current` on one mounted disk. An ordinary restart reopens it. Joe can request a one-time reset from the running Shell. [Reset procedure](deploy/README.md#joes-reset-procedure)
+
+[CI run 80](https://github.com/jderomanis1/chassis/actions/runs/44395260148) passed all three jobs on attempt 1. The existing Render sandbox still runs the previously recorded ephemeral build at `3ff1106ad1e813c64e0da3b6e085ae5626662c24`. Joe's one-instance Starter exception ends December 1. The proposed 1 GB disk adds $0.25 per month and awaits Joe's approval. This increment made no Render changes. [Acceptance evidence](evidence/acceptance.md)
+
+**Next chat prompt**
+
+> Resolve the live head of draft PR #13 on `codex/render-fictional-demo`. The persistence implementation is `2b87075911fed91b34d34aa5f99c054750cfd0e5` and its immediate child records the rehearsal. Verify that child is documentation only and check CI on the live PR head. Wait for Joe's explicit approval of the 1 GB disk at $0.25 per month before any Render change. Before any cutover, preserve the live ephemeral fictional vault off-instance and verify its Git HEAD. Keep PR #13 in draft.
+
+## Live fictional sandbox | November 18, 2026
+
+Joe's one-instance Starter exception runs through December 1, 2026. The reviewer closed the door.mjs comparison. Render service `srv-dbv016p5efls73airmig` is the existing sandbox. Deploy `dep-dbv01715efls73airn9g` went live at GitHub commit `3ff1106ad1e813c64e0da3b6e085ae5626662c24`. The service has a single Docker instance in Oregon and automatic deploys are off. GitHub confirmed the difference from `d0f19a7` was Markdown only.
+
+The hosted board refused a wrong password, propagated one browser save to a second browser and preserved the edit through 22 minutes 35 seconds away. The authenticated cross-site PATCH returned 403. The Acme task remains at version 2, with save SHA `49444d0cf695d7dc872e9d1af0a43d52baa6c2d7`. The outstanding observations are the Git author/count/path, the post-refusal HEAD, the chief write and three-commit history, and automatic browser recovery after one actual restart. [Hosted acceptance results](evidence/acceptance.md)
+
+**Next chat prompt**
+
+> Resume draft PR #13 at the evidence commit directly following deployed source `3ff1106ad1e813c64e0da3b6e085ae5626662c24`. Use the existing service and preserve the Acme edit. With access to its running Shell, compare current vault HEAD to `49444d0cf695d7dc872e9d1af0a43d52baa6c2d7` and inspect author, count and changed paths. Open Cedar in the observer browser before running chief-write once, then verify its status without reload and record the three-commit history. Finally, time one Render Restart service action until the already-open browser shows the fresh board with no lingering error. Preserve the recorded idle result. Keep the address private to Joe and PR #13 in draft.
+
+## Earlier Render sandbox provisioning | November 18, 2026
+
+Joe approves one Render Starter web instance for the demo and sandbox window, ending December 1, 2026, as a stated exception to the no-paid-infrastructure rule in AGENTS.md.
+The door.mjs comparison is closed by the reviewer.
+
+Andy will use the sandbox independently for several days. GitHub confirmed that draft PR #13 was open at `d0f19a756c8f876df3cbee7cfd59dea2a4a4be16` on `codex/render-fictional-demo`. This is the commit authorized for manual deployment. A later evidence commit does not change the deploy target.
+
+Render returned HTTP 400 when asked to create the Docker service from the private repository. A second inventory check found no service for the sandbox. There is no deploy, sandbox address, build log or runtime log. All six hosted checks remain unrun. The request and response are in [acceptance evidence](evidence/acceptance.md). Joe's reset steps are in the [deployment runbook](deploy/README.md).
+
+**Next chat prompt**
+
+> Resume draft PR #13 from its provisioning evidence commit. Verify that any changes after the approved deploy target are documentation only. Once Render's connected Git provider can select the private `jderomanis1/chassis` repository, create one Starter Docker instance and manually deploy `d0f19a756c8f876df3cbee7cfd59dea2a4a4be16` with automatic deploys off. The spending exception ends December 1, 2026. Run all six hosted checks once on the fresh instance, including the 20-minute idle check and timed automatic recovery after one restart. Record the evidence, keep the address private to Joe and leave PR #13 as a draft.
+
+## Earlier hosted demo checkpoint | draft PR #13 | November 18
+
+Joe approves a hosted demo of the fictional vault only, as a stated exception to the no-deployment rule in AGENTS.md.
+
+GitHub confirmed `step7-c1-write` at `94974a2725fa46ccd273868ac5fdd54c1877a1bc` before the new branch was created. The hosted demo work is on `codex/render-fictional-demo`. The front door is `6c2fe4a`, startup and live-instance CLI commands are `40d5af0`, and the Docker two-browser rehearsal is `d8591ba`. Review [draft PR #13](https://github.com/jderomanis1/chassis/pull/13) and its current [head checks](https://github.com/jderomanis1/chassis/pull/13/checks).
+
+The local HTTP rehearsal produced a wrong-password 401, a successful canvas PATCH, and an authenticated cross-site 403 with the same vault HEAD. The active fictional vault contained exactly one canvas-editor commit and one chief-of-staff CLI commit over its baseline. Six focused local tests passed. A local Chromium launch stopped before page navigation. The CI rehearsal and live hosted acceptance are distinct.
+
+**Hosting status at this checkpoint.** No Render plan was provisioned. Instance sleep behavior is unobserved. Render Free sleeps after 15 idle minutes and lacks a live shell. Entry-level paid web compute offers the shell and stays awake. The repo's separate paid-infrastructure restriction still needs Joe's decision. The named `door.mjs` reference was missing from the supplied files. The Python door was built against the pinned portal's guards and needs comparison with the reference. See [Joe's commands and the service settings](deploy/README.md).
+
+**Next chat prompt**
+
+> Resume draft PR #13 on `codex/render-fictional-demo`. Resolve its live head and first-attempt CI status. Start from the deployment implementation through `d8591ba` and preserve the later evidence commits. Compare the supplied door.mjs with the Python front door and resolve the live-shell compute decision. Once those are resolved, deploy only the fictional vault on one instance, record the observed plan and verify the two-browser edit, editor commit, denied cross-site write, chief-of-staff CLI write and three-commit history at the Render address. Share the address with Joe only. Leave the PR as a draft.
+
+## Demo sprint | INC-1a and I-002 merged | November 18
+
+Joe accepted the panel review of PR #9 at `72ea32bc`. CI run 61 passed all three jobs before the head-pinned merge to `step7-c1-write` at `a1ee201dccd6a725e3871215583110773cb67581`. The following cleanup, `6cc0c73d7d31fa304d6cb41b97972dbaf5ea0cd8`, limits push and pull-request targets to the integration branch and main. Main was checked at `42f0fa0`.
+
+Joe authorized the I-002 merge. GitHub Actions run 68 passed all three checks on `10d27598fd336cb0007e0f77cbc98ef989568ddd`. PR #10 was marked ready and merged into `step7-c1-write` at `cd07e0d67ccc98f6cdc6b22082c628878e62a7d0`, with `6cc0c73d7d31fa304d6cb41b97972dbaf5ea0cd8` as its first parent and the checked PR head as its second parent. [CI run 68](https://github.com/jderomanis1/chassis/actions/runs/44337935376)
+
+[PR #10](https://github.com/jderomanis1/chassis/pull/10) contains the I-002 tests (`c0a20a78`), boot behavior (`01a3bbf1`) and approved recording (`b2254b4e`). The packaged portal serves `/intro.mp3` byte-for-byte with SHA-256 `a6d1543544c714477fab343472d58b5ed07aea358d6bb0a9aea63724b1318a42`. The recording is 6.936 seconds. Its modeled output at the 35% player setting measures -25.1 LUFS integrated and -11.1 dBTP. The UAT check uses the demo speakers and Android Chrome. Thursday’s recording and Saturday’s freeze run cover the idle outage, two drags and recovery.
+
+A focused Chromium run on the diagnosis branch recorded 29 passes and one failure in 30 executions of `x1.spec.mjs:10`. On execution 3 the test pressed where Cedar Rentals had been during auto-fit, then panned the canvas. Both layout PUTs returned HTTP 200 with only Juniper hidden. The trace and observations are in [FINDINGS.md](FINDINGS.md#flick-hide-diagnosis-november-18). [Diagnosis run](https://github.com/jderomanis1/chassis/actions/runs/44349874303)
+
+Joe explicitly authorized merging [PR #11](https://github.com/jderomanis1/chassis/pull/11) into `step7-c1-write` with a merge commit. That merge was [commit `9135a22`](https://github.com/jderomanis1/chassis/commit/9135a22c054f8c990301a5e5b05fa03e9599bd1a) (`9135a22c054f8c990301a5e5b05fa03e9599bd1a`). Core, portal and all-extras passed on attempt 1. [CI run 72](https://github.com/jderomanis1/chassis/actions/runs/44353837120)
+
+The flick test fix is `4a7ce79ca901ec45be7c19f81cc539a5429a0436` on `codex/flick-test-settle`. The test waits for the initial viewport save after navigation and again after reload. It then measures Cedar Rentals and performs the original mouse gesture. The focused Chromium run passed all 30 executions with one worker and zero retries. [Focused run](https://github.com/jderomanis1/chassis/actions/runs/44357179794)
+
+Joe DeRomanis authorized the [PR #12](https://github.com/jderomanis1/chassis/pull/12) merge into `step7-c1-write`. The PR head `0b752800c3534cf8867814a557fb8e21e99f7063` passed [CI run 73](https://github.com/jderomanis1/chassis/actions/runs/44358301206) on attempt 1. The [merge `a4ec2abfeaadf33762e7640cac77b81624087357`](https://github.com/jderomanis1/chassis/commit/a4ec2abfeaadf33762e7640cac77b81624087357) has `9135a22` as its first parent and the PR head as its second. The merge tree matches the PR head exactly. Core, portal and all-extras passed on the merge on attempt 1. [CI run 74](https://github.com/jderomanis1/chassis/actions/runs/44364117712)
+
+**Next chat prompt.** Fetch `origin/step7-c1-write` and start from the documentation commit `Record the PR #12 merge and CI evidence`, the direct child of PR #12 merge `a4ec2abfeaadf33762e7640cac77b81624087357`. Resolve its exact SHA with `git rev-parse 'origin/step7-c1-write^{/^Record the PR #12 merge and CI evidence$}'` and compare it with the fetched integration tip before proceeding. For Thursday’s recording and Saturday’s noon Arizona freeze, use the operator run sheet and record the build SHA, speaker and Android playback, and the outage, two drags and recovery. Finalize Andy’s Sunday cue card against the freeze SHA and Joe’s approved exit wording.
+
+## Demo sprint checkpoint, November 18
+
+Draft [PR #9](https://github.com/jderomanis1/chassis/pull/9) targets `step7-c1-write` at `9ff76ea`. INC-1a implementation `15a0f9a9e90a28a77943edc487f11641ebff8240` follows the test-first branch in place. The previous accepted demo build is `9ff76ea`. The older checkpoints below are preserved for history.
+
+**Next chat prompt.** Resume from PR #9 and Joe's consolidated walkthrough feedback. Check the current head, exact-head CI and approval before any merge to the integration branch. After INC-1a, pick up I-002 using the approved am_michael intro.mp3. The clip is named in the handoff and absent from its ZIP. Run sheet polish, exit-brief inputs and the freeze-build walkthrough script follow. Freeze is Saturday, November 21 at noon Arizona time. Monday's demo uses the frozen localhost build and fictional records. Keep I-043 out of the demo.
+
+**Checkpoint date: 2026-11-18. PR #4 is merged into `step7-c1-write` at `fef33be`. I-038, the wrong-record edit, is on `cursor/wrong-record-strip-8f6d`, based on that commit. Its pull request targets `step7-c1-write`. Do not merge. Main is still `42f0fa0`. C1/C2 stay off main until independent SecOps review.**
 This file preserves the approved build decisions and evidence so each step can
 continue in a separate chat. Read current repository HEAD before making changes.
 
@@ -22,7 +125,8 @@ export; the old five-screen dashboard and ask endpoint are superseded.
 The broader engagement is paid discovery plus a working mock, with the full build
 gated on the outcome. Its eventual demonstration on 1–2 real ventures is separate
 from the approved **Increment 0: local execution and fictional data only**.
-The Step 7 target is a fictional-data demo on Friday, November 20, 2026. No price,
+The Step 7 target is a fictional-data demo on Monday, November 23, 2026, morning
+(America/Phoenix), replacing Friday, November 20. No price,
 payment receipt, or full-build commercial approval is established by the supplied
 references. Do not invent commercial commitments.
 
@@ -159,7 +263,185 @@ tokenized invitation/tracking links are not copied into the repository.
   The restricted fixture's owner is now a unique fictional name for an unambiguous
   leak scan. No real data, frontend, ask endpoint, Miro call, or deployment was used.
 
-## Step 7 partial checkpoint
+## I-038 wrong-record edit: current
+
+- Branch `cursor/wrong-record-strip-8f6d` starts at `step7-c1-write` `fef33be`.
+  Do not touch main. Do not merge this pull request from the build chat.
+- The editor still opens the card that receives the double-click. After a save,
+  focus fills the details strip. That strip is now one fixed line, 52 pixels
+  on desktop and tablet and 44 pixels on a phone, so the canvas does not jump.
+  The full title stays in the strip's accessible name and in the editor header.
+- A notice, search hits, and Show hidden sit over the canvas instead of pushing
+  it. Navigation clears the hover strip. CI counts for this head are in the
+  pull request.
+
+## Read-path follow-up: current
+
+- Branch `cursor/read-path-followups-8f6d` starts at `step7-c1-write` `eb37a42`.
+  Do not touch main. Do not merge this pull request from the build chat.
+- Portal reads skip a `depends_on` id whose record is gone, whether that id was
+  hidden or missing. `GET /api/version`, `/api/snapshot`, and `/api/undo` stay
+  200 and do not echo the id. Library `list_records` still rejects a vault whose
+  relationships are broken.
+- The portal editor check uses clearance, not the `chief-of-staff` name. A
+  restricted chief still cannot be the portal editor.
+- The camera-still check waits until two frames match, inside the existing
+  Playwright timeouts. Config stays 30s, 6s, one worker, no retries.
+- Editor fields are at least 44 pixels tall. At 375 pixels wide, a zoomed task
+  card is a 44 pixel tap that opens the editor.
+- CI counts for this head belong in the pull request body after the run finishes.
+
+## UAT fixes checkpoint: current
+
+- Product commit `c335ad2` on `cursor/uat-canvas-fixes-8f6d` starts at
+  `step7-c1-write` `06a53bc`. The earlier UAT commit is `5052aed`.
+  Do not touch main. Do not merge this pull request from the build chat.
+- CI run `44210561714` on `c335ad2` is success for all-extras, core, and portal.
+  https://github.com/jderomanis1/chassis/actions/runs/44210561714
+  Counts from that run are in `evidence/acceptance.md`. They are not an
+  independent review.
+- The canvas polls `/api/version` every 1 second with `If-None-Match`. A match
+  is HTTP 304 and does not reload the snapshot. A disk edit or agent update is
+  visible in under 3 seconds in the worst case the tests lock.
+- Undo after a reload comes from canvas-editor commits. It is a new commit.
+  Git history is not rewritten. A stale expected version still returns 409 and
+  the canvas says `nothing to undo`.
+- A proposed `depends_on` id the caller cannot see is rejected, including an id
+  that is already stored. The refusal matches a missing id: 400 `invalid
+  dependency`, no id in the body, no commit. A list of only visible ids still
+  keeps the stored hidden ids.
+- A title edit drops a stored dependency whose record is gone, then saves. A
+  hidden dependency that still exists stays in the file and stays out of the
+  response.
+- Venture tile counts, initiative progress, task cards, and graph task nodes
+  are computed from the same visible rows. Adding or removing a restricted task
+  does not change them.
+- The editor takes focus when it opens and returns focus to the card after save
+  or cancel. Edge handles and the canvas wrapper are not in the tab order.
+  Edit, zoom, fit, Search, Undo, and Back to all are at least 44 pixels on screen.
+- The minimap keeps a clear corner at 1280 wide. Zooming back and resizing the
+  window fit the cards again.
+- A save reads the form fields at submit time and ignores a second submit while
+  the first is in flight. A 409 says the edit was not saved and offers Reload.
+  After a successful save or undo, the card version and fields come from that
+  response, so the next edit does not send the version from the first paint.
+- A portal title edit whose hidden dependency was deleted checks visibility
+  without rebuilding the index first. The store then drops the missing id and
+  saves. Index reads still reject a vault whose relationships are broken.
+- `GET /api/undo` omits any entry the viewer cannot see. The list, its count,
+  and its etag match a history that never contained that commit. A viewer who
+  can see the record still receives it.
+- `commit-human` rejects a newly added dependency the caller cannot see, with
+  the same `invalid dependency` refusal and no commit. An unchanged dependency
+  list is not rechecked.
+- Long titles wrap inside the card.
+- Theme, Close editor, Save, and the skip link are at least 44 pixels. Escape
+  returns focus to the card. Enter on a card opens the editor. Enter in Next
+  step submits. The React Flow credit is not a tab stop. Body focus shows an
+  inset ring.
+- Duplicate ids in `depends_on` use the error envelope
+  `{error:{code,message}}` and do not echo the id.
+- CI on pull requests into `step7-c1-write` runs all-extras, core-only, and
+  portal-only pytest. uv is pinned to 0.13.9. Checkout does not persist
+  credentials. Playwright still uses the committed canvas build.
+
+## R1 and CI checkpoint: current
+
+- Branch `cursor/r1-hidden-deps-ci-1dd7` starts at `step7-c1-write` `f2bc7d9`.
+  Do not touch main. Do not merge this pull request from the build chat.
+- A stored dependency the caller cannot see is no longer rechecked when
+  `depends_on` is absent, and it is kept when the caller sends a visible list.
+  Newly added missing and hidden ids still share one `invalid dependency`
+  refusal, with no id echoed and no commit. Reads still omit hidden ids.
+- `.github/workflows/ci.yml` runs on pull requests into `step7-c1-write` and
+  `main`, and on pushes to those branches. It uses the committed
+  `frontend/src/prototype.css` and `src/chassis/portal/static` build. It does
+  not rebuild the canvas before Playwright.
+- Counts from this working tree are in `evidence/acceptance.md`. They are not
+  an independent review.
+
+## Step 7 canvas checkpoint: current
+
+- Main remains `42f0fa00e521379bbcbeb2eaa36bf94b563ae3e8`. Do not merge C1/C2 or
+  the canvas onto it before independent SecOps review.
+- Continue from **`cursor/step7-canvas-d0a6`**, which starts at `step7-c1-write`
+  `b54944d`. Canvas commits: font check `30d2ae5`, audit recovery `8033bf2`,
+  layout-id cleanup `4f87fc3`, live canvas `60f91d1`. C1 guard remains `d3af932`,
+  record PATCH `639d607`, layout store `1bcdf60`, and the earlier F1 scaffold
+  `83b8d61`. Preserve this history.
+- Playwright launched Chrome and the built portal. F1-F6 passed on a fictional
+  `chassis demo-init` vault: seven tiles, zoom, drag persistence, gated edit,
+  undo, conflict text, search, XSS, restricted-content absence, and a real stdio
+  MCP status change that recoloured a card within the five-second poll.
+  Screenshots are in `evidence/step7-ui/`. This is not an independent review.
+- X1 hide, X2 command bar, and X3 task links are implemented on this branch.
+  Hover details are in a strip above the tiles. The camera fits once after fonts
+  load. The venture arrangement is still a dagre graph, not the prototype lane
+  drawing. Layout audit failure after a non-record write has no commit payload.
+- Review fixes on this branch: hidden and missing dependencies share one
+  `invalid dependency` refusal (`653261e`); a second undo keeps the new version
+  (`5cad208`); GET `/api/layout` does not rewrite the file (`ee71feb`); `::1` is
+  loopback (`51d8d05`); library bodies are capped at 64 KiB (`8319c13`); a failed
+  post-commit audit is not rolled back because the commit is already durable
+  (`520a639`). Head for the locked recount is `a5cd405`. Counts are in
+  `evidence/acceptance.md`.
+
+## Earlier Step 7 resume checkpoint
+
+- Main was verified through connected GitHub at `42f0fa00e521379bbcbeb2eaa36bf94b563ae3e8`.
+  It remains unchanged. All earlier runtime, evidence, and documentation commits
+  are preserved. Native Git HTTPS authentication is unavailable; the connected
+  GitHub API published each increment with an expected-parent check and no force.
+  Remote tree and reconstructed commit hashes match the local Git objects.
+- Work was on **`step7-c1-write`**, not main. C1 guard: `d3af932`; C1 record route:
+  `639d607`; C2 layout: `1bcdf60`; partial F1/build checkpoint:
+  **`83b8d61b06b7b6d04f44d1fcb42f13641b140f38`**. Preserve later docs commits.
+- The supplied `step7-source-pack.zip` manifest and every listed hash were checked.
+  Archive SHA-256: `dc36b4d0cfecd1e76f2d19663deca53c20192b75590792582fca8cabcc76e504`.
+  The actual SecOps section 4, QE report, Andy direction, Step 6 report, canvas ADR,
+  prototype HTML/README, tokens, screenshots, and capture/contrast helpers were read.
+  The complete source pack is copied unchanged into `docs/reference/step7/`,
+  including the original screenshots/media and capture helpers. Exact tokens and
+  contrast script are also in `frontend/design/`. The reference prototype is not the app.
+- C1: writes remain off by default. `--allow-writes` requires a separate proven
+  normal editor and never uses the viewer credential or chief-of-staff. Shared
+  guard checks local Host/Origin, mandatory same-origin fetch metadata, JSON,
+  CSRF, 64 KiB request cap, audit, and 60 writes/minute. PATCH calls the existing
+  library update transaction. Only title/status/next_step/blocker_reason/due_at
+  are editable; body is not accepted. Existing target bodies above 64 KiB are
+  refused. Explicit server-bound editor identity supplies Git attribution.
+- C2: ignored per-viewer layout uses the existing vault lock and atomic writer.
+  Credentials are rechecked under the lock. Invisible IDs are dropped before
+  save and return. Missing/corrupt layout returns empty state; symlinks fail closed.
+  A previously stored ID that becomes hidden is filtered on reads and removed
+  from disk by the next layout save; direct disk access is outside API isolation.
+- F1 is a **partial scaffold**, not a working canvas: exact React 18/React Flow v12/
+  Vite pins, local fonts for the three approved families, generated themes, strict
+  CSP-compatible prepaint script, API helper, theme toggle, and loading/empty/error
+  shell. The compiled assets are committed. No venture tiles, drilldown, drag UI,
+  edit UI, undo, search UI, or F6 live loop exists yet. F2-F6 and X1-X3 are unstarted.
+- Four JavaScript checks pass. Both 64-pair theme contrast checks pass. `npm ci`
+  plus build reproduces all 21 asset hashes. Production npm audit reports zero
+  vulnerabilities; 30 production license entries and full notices are preserved.
+- Chromium failed before page navigation: local Unix socket creation is denied
+  (`socket() failed: Operation not permitted`). The execution policy automatically
+  rejected elevated execution because sandbox approval requests are disabled.
+  A safer Playwright headless-shell download also failed with an invalid/truncated
+  archive. All five scaffold browser cases are BLOCKED, not passed. No screenshot,
+  DOM leak, UI refresh, or MCP/canvas-loop verification is claimed.
+- A real loopback HTTP smoke check used `chassis demo-init` for a separate 63-record
+  vault, exercised eight GET routes plus PATCH/PUT, served all 21 static assets
+  byte-identically, and observed one editor-authored record commit. Fourteen API/
+  layout capture segments and the bundle had zero restricted-pattern matches;
+  generated agent credentials were absent from assets. This is not browser proof.
+- Final clean-install and leak results are in `evidence/step7-resume-verification.json`
+  and the latest section of `evidence/acceptance.md`. Source fixtures, policy,
+  pyproject.toml, and uv.lock remain unchanged from `523a8a5`.
+- Stop reason is the genuine browser-execution/access blocker. No independent
+  Step 7 SecOps, QE, or Code Reviewer verdict is claimed. C1/C2 cannot merge before
+  independent SecOps review. Do not call Step 7 complete or demo-ready.
+
+## Earlier Step 7 partial checkpoint: preserved history
 
 - Start: verified current main 523a8a58b9a28c9d977d0512b14fc4b995ac5d21. The uploaded
   project handoff was an older Step 1 snapshot; this request and current repo govern.
@@ -195,8 +477,8 @@ Read [AGENTS.md](AGENTS.md), [architecture](docs/ARCHITECTURE.md),
 | MCP tools | `list_records(filters)`, `read_record(id)`, `search(query)`, `create_record(type, fields)`, `create_from_template(template, venture, fields)`, `update_record(id, changes, expected_version)` |
 | Templates | `templates/initiative.md` and `templates/agent.md`; implemented in Step 4, AC4 passed |
 | Graph/layout | Authorized neutral nodes/edges JSON exists; position and change planning remain later work |
-| Portal | Optional Starlette/uvicorn, one local process, seven GET routes with session/version contracts; gated writes pending |
-| Canvas | React 18 + React Flow v12 + Vite authorized; prototype is the visual source; source assets missing |
+| Portal | One local Python process; original seven GET routes plus layout GET; gated PATCH/PUT on the review branch |
+| Canvas | React 18 + React Flow v12 + Vite canvas on the review branch; F1-F6 and X1-X3 exercised in Chrome |
 
 Required fields: `id`, `type`, `title`, `status`, `owner`, `venture`, `parent`,
 `next_step`, `updated_at`, `version`. Optional: `depends_on: []`,
@@ -304,7 +586,7 @@ operations are the authorized exception needed for this proof.
 | 4 | Initiative and agent templates | Complete; AC4 passed |
 | 5 | MCP tools and real stdio client integration | Complete; AC2 passed |
 | 6 | Read security and portal backend P1–P4 | Complete; Joe reports local/sample-only review GO |
-| 7 | Live command canvas, gated edits, and per-viewer layout | C-1/C0/C3 complete; C1/C2/F1–F6 remain open |
+| 7 | Live command canvas, gated edits, and per-viewer layout | F1-F6 and X1-X3 implemented on the review branch; C1/C2 still need independent SecOps review before main |
 | 8 | Optional Miro export, including scratch contract/deletion probe before adapter and live proofs | Optional; existing C1–C7 still apply |
 | 9 | Chat import as its own separately scoped step | Later |
 
@@ -435,32 +717,24 @@ Desktop UI or MCP HTTP transport pass is claimed.
 
 ## Current portal and SecOps boundary
 
-`chassis portal [--port 8765]` binds only 127.0.0.1. The legacy remote override is
-removed. The configured viewer defaults to reviewer via
+`chassis portal [--port 8765]` binds `127.0.0.1` or `::1`. `localhost` normalizes
+to `127.0.0.1`. The legacy remote override is removed. Other hosts stay refused.
+The configured viewer defaults to reviewer via
 CHASSIS_PORTAL_VIEWER_AGENT and uses CHASSIS_AGENT_TOKEN. Host/Origin, token,
 grant, clearance, generic-error, and no-store controls remain in force.
 
-Seven GET routes are implemented. Session returns an in-memory per-launch CSRF
-and writes_enabled:false. Venture/task projections and graph nodes include source
-versions. Task details also include next_step. Etags cover only visible records
-and their activity; a hidden edit or commit leaves a normal viewer's etag stable.
-All mutation methods remain refused. No canvas bundle or ask endpoint exists.
+The original seven GET contracts remain. Layout adds an eighth GET route;
+PATCH `/api/records/{id}` and PUT `/api/layout` use the shared local write guard.
+Session returns the actual writes_enabled flag and an in-memory per-launch CSRF.
+No credentials enter the bundle, Git, audit, or screenshots. Default read-only
+method behavior is preserved. Counts, health, versions, and viewer-only etags
+retain the existing library protections.
 
-Read/write audit uses ignored .chassis/audit.jsonl; credentials use ignored
-.chassis/agent-tokens.yaml with hashes only. Session CSRF never enters disk or
-logs. The leak collector checks the raw response in memory before redacting CSRF
-from temporary evidence captures. Post-commit recovery facts are preserved.
-
-Joe's supplied status reports Step 6 Code Reviewer PASS WITH NITS, QE PASS, and
-SecOps GO for the local backend with fictional samples. The underlying Step 6
-review files were not available here; this is Joe's reported status, not a new
-independent review. Real Andy data and agent-to-agent channels remain NO-GO.
-The vault, Git history, and cache remain plaintext.
-
-Step 7 C1/C2 must meet SECOPS-STEP6.md section 4 and receive independent SecOps
-review before merge. That source is missing; no HTTP write implementation or
-step7-c1-write branch was created in this checkpoint. F1–F6 also need the approved
-prototype package. Existing authorization covers continuation once sources arrive.
+C1/C2 are available only on `step7-c1-write` pending independent SecOps review.
+The supplied Step 6 SecOps and QE documents are now preserved as dated evidence.
+Their local/sample-only Step 6 verdicts are not approval of these new writes.
+Real Andy data and agent-to-agent channels remain NO-GO. The vault, Git history,
+and cache remain plaintext. The canvas browser checks are recorded in the current checkpoint.
 
 Use [project instructions and the next-step prompt](docs/PROJECT_CHAT_SETUP.md).
 At each step's end, update this checkpoint, acceptance evidence, and findings with
@@ -468,39 +742,33 @@ the implementation commit, executed checks, open gaps, and next chat's prompt.
 An uploaded copy is a snapshot; the next chat must read current repo guidance.
 Do not assume a prior scratch filesystem, installed app, or credential persists.
 
-## Next chat starting prompt
+## Archived next-chat prompt for R1
 
 ```text
-Resume the already authorized Step 7 command canvas, not the superseded P5–P8
-five-screen port. Pull current private main and read AGENTS.md,
-CHASSIS_PROJECT_HANDOFF.md, docs/ARCHITECTURE.md, evidence/acceptance.md,
-FINDINGS.md, docs/PORTAL-ADR.md, and docs/STEP7-CANVAS-SCOPE.md. Preserve history.
+Continue from cursor/r1-hidden-deps-ci-1dd7. Open or update the one pull request
+into step7-c1-write. Do not touch main. Main is 42f0fa0. Do not merge. C1/C2 and
+the canvas stay off main until independent SecOps review. Read AGENTS.md,
+CHASSIS_PROJECT_HANDOFF.md, docs/ARCHITECTURE.md, docs/PORTAL-ADR.md,
+docs/STEP7-CANVAS-SCOPE.md, evidence/acceptance.md, and FINDINGS.md.
 
-C-1 is 45be742; C0 is cb26ed9; C3 is 6e1ec10. Runtime is at 6e1ec10, and the
-final test/evidence checkpoint is f297db302150cc2f991c84e97b0234ab2e9b0828.
-Clean locked checkouts passed 598 all-extras tests, 512 core tests (8 modules
-skipped), and 563 portal-only tests (7 modules skipped, 1 warning). The 50-test
-CLI/MCP/API leak run found zero matches in 29 captures, including partial body
-text. Preserve subsequent documentation commits. The original fixtures, policy,
-pyproject.toml, and uv.lock remain unchanged from 523a8a5.
+R1 is in RecordStore.update_record. A PATCH that omits depends_on leaves a
+stored hidden dependency in place and does not validate it. A PATCH that sends
+depends_on checks only newly added ids. New missing and new hidden ids still
+share the byte-identical 400 invalid dependency error, with no id echoed and no
+commit. The stored list is the caller's visible ids plus hidden ids already
+stored. Responses and reads still strip hidden ids. The same rule covers REST
+PATCH, MCP update_record, create_from_template for new ids, the canvas link
+gesture, and undo.
 
-Supply and read the missing approved portal-prototype package: index.html,
-README.md, tokens.json, and screens/, including its fonts/theme/contrast assets.
-Also read SECOPS-STEP6.md section 4, ANDY-CHECK-02.md, and CODEX_STEP6_REPORT.md.
-Use QE-STEP6.md if it adds to the criteria already preserved in the scope.
-Do not invent the missing design or treat the older checkpoint as that review.
+CI is .github/workflows/ci.yml on pull_request and push to step7-c1-write and
+main: uv sync --locked --all-extras, pytest -q, npm ci, npm test, npm audit
+--omit=dev, and Playwright with browsers installed. The report uploads on
+failure. Playwright uses the committed prototype.css and static build.
 
-Continue C1 on step7-c1-write, then C2 and F1–F6 against it. Writes are disabled
-by default, use a separate proven normal editor, and call the existing library
-update_record. C1/C2 cannot merge to main before independent SecOps review.
-Use React 18, React Flow v12 MIT core, Vite, exact pins and committed builds.
-Use chassis demo-init for the separate seven-venture fictional vault. Keep the
-seven read routes, visibility, audit, Host/Origin, and concurrency tests green.
-
-Prove the real stdio MCP/canvas loop, edits/undo, drag persistence, conflict UX,
-XSS defenses, live refresh, both-theme screenshots, reproducible build, license
-and audit checks, and zero API/DOM/layout/bundle leaks. Stretch X1–X3 only after
-F1–F6 are green. No ask/model, real data, Miro, gateway, hosting, or deployment.
-Push each completed tests-first increment; update evidence/findings/handoff;
-report DELIVERED / VERIFIED / RISKS-OPEN / NEXT and stop when Step 7 is complete.
+Working-tree counts: all-extras 709 passed. Core 519 passed and 9 skipped.
+Portal 673 passed, 8 skipped, and 1 warning. npm test 16 passed. Production
+audit 0. Playwright 14 passed. Do not claim SecOps, QE, or Code Reviewer
+approval.
+No real data, ask/model, Miro, gateway, hosting, deployment, or secrets in code.
+Demo target remains Monday, November 23, 2026, morning, America/Phoenix.
 ```

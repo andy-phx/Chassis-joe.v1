@@ -1,9 +1,378 @@
 # Acceptance evidence
 
-**Snapshot:** Increment 0, Step 7 PARTIAL: C-1/C0/C3 complete; required source files missing. **Date:** 2026-11-17.
-All source records and people are fictional. AC2, AC3, AC4, and AC9 pass; later gates remain pending.
+## Andy's roadmap verification | November 19, 2026
 
-## Step 7 executed checks: partial checkpoint
+The recipient roadmap uses the original handoff at `3ee21a8` and the exported application at `329e0fa`. GitHub showed `main` at `42f0fa0`, integration at `94974a2`, PR #13 open in draft at `329e0fa`, and no open GitHub Issues. The project issue IDs in the [roadmap](../ANDY-ROADMAP-AND-BACKLOG.md) come from the prior planning register. CI run 81 reports success on attempt 1 for the application. Render reported a live manual deployment of `3ff1106`, one Starter instance and automatic deploys off. Documentation checks cover the recipient links, cited fixture IDs and a Markdown-only change to the previous handoff tree. Application tests, live browser acceptance, restart and phone checks were not rerun for this documentation update.
+
+## Handoff verification | November 18, 2026
+
+All 283 tracked file blobs matched application commit 329e0faa10df33998396795f2ab53c4829047867. A Git bundle restored that exact commit and the 186 commits reachable from the 15 pre-handoff branches. A clean clone passed Git fsck. [CI run 81](https://github.com/jderomanis1/chassis/actions/runs/44397271893) finished with three successful jobs on attempt 1.
+
+A clean source copy passed 731 Python tests with locked dependencies and all extras. A fresh local launcher served seven ventures. An Acme edit advanced to version 2, changed one file as canvas-editor and retained its exact commit across local restart. Firefox saved and reloaded a Cedar title, undid it, then showed a Lumen health change without reload after a local stdio MCP read and update. Git showed the chief-of-staff commit followed by two canvas-editor commits in reverse chronological order. Local Chromium could not start because its process socket was unavailable. The browser observations above were in Firefox.
+
+Render metadata confirmed the existing deploy. No new hosted browser, shell, restart, reset or mobile observation was made for this handoff.
+
+## Disk-backed Docker rehearsal | November 18, 2026
+
+Implementation `2b87075911fed91b34d34aa5f99c054750cfd0e5` follows the verified PR head `2737881e80d1968c71f412df207a6e75a664fabd`. The implementation diff contains only deployment files and tests. [CI run 80](https://github.com/jderomanis1/chassis/actions/runs/44395260148) passed all three jobs on attempt 1. The all-extras job passed 731 Python tests and all 85 Playwright tests. Its [Docker rehearsal](https://github.com/jderomanis1/chassis/actions/runs/44395260148/job/135123331402#step:12:1) passed in 36.9 seconds.
+
+| Docker rehearsal check | Observed result |
+| --- | --- |
+| Restart the edited container on its named volume | The API returned the saved Acme title and version 2. Vault HEAD matched the full commit returned by the browser save. |
+| Replace the container with a new one on the same volume | The API returned the same Acme edit and version. Git retained the chief commit at HEAD and the exact editor commit as its parent. |
+| Apply Joe's reset marker and restart | Acme and Cedar matched their original titles, statuses and versions. Git contained only the fictional initialization commit. |
+
+Seven focused Python tests passed locally. A separate local CLI check reopened the saved Acme record at version 2 with the same Git HEAD and reset it to the original title at version 1 with a single baseline commit. Startup without a mount at `/var/data` exited before serving the board. The failure-path test preserved the edited vault after a seed failure and recovered an interrupted reset.
+
+No Render disk was attached and no live reset, restart or redeploy was performed in this increment. The earlier hosted observations apply to the ephemeral build.
+
+## Hosted Render acceptance | November 18, 2026
+
+Joe added the private repository to the Render GitHub App selection. GitHub reported open draft PR #13 at `3ff1106ad1e813c64e0da3b6e085ae5626662c24`. Its parent was `d0f19a756c8f876df3cbee7cfd59dea2a4a4be16`. The full comparison touched only `CHASSIS_PROJECT_HANDOFF.md`, `FINDINGS.md`, `deploy/README.md`, and `evidence/acceptance.md`.
+
+One create request succeeded in Joe's My Workspace. Service `srv-dbv016p5efls73airmig` has one fixed Starter Docker instance in Oregon on `codex/render-fictional-demo`. Render reports automatic deploys off, repository-root context, Dockerfile `deploy/Dockerfile`, and the default TCP health check. The container started its portal on loopback port 8765 and its public listener on port 10000. Render marked deploy `dep-dbv01715efls73airn9g` live at 19:47:11 UTC and reported **`3ff1106ad1e813c64e0da3b6e085ae5626662c24`** as the deployed GitHub commit. The vault has its own Git history.
+
+| Check on the hosted instance | Observed result |
+| --- | --- |
+| Wrong password | A wrong demo password on `GET /api/session` returned **401**. Valid demo credentials returned **200**, writes enabled, and a CSRF token. |
+| Two-browser edit and one editor commit on one path | **Browser portion passed.** Two independent Firefox 153 processes opened the original Acme task. One Save returned **200**, version 2, vault commit `49444d0cf695d7dc872e9d1af0a43d52baa6c2d7`. The other browser displayed `Acme fictional review confirmed` with the same document time origin. The hosted undo endpoint returned one matching entry. Independent Git verification of author, total count and changed paths remains open. |
+| Authenticated cross-site PATCH and vault HEAD | **HTTP portion passed.** With valid demo credentials, current version 2 and session CSRF, the cross-site request returned **403**. The title, version and sole undo entry matched before and after. The exact post-request vault HEAD still needs to be compared with the save SHA above. |
+| Chief write, second browser and three-commit history | **Unrun.** The second browser showed Cedar launch review 2 as `planned` before the idle period. The running-instance Shell was unavailable to the test operator. |
+| Return after at least 20 idle minutes | **Passed.** Both browsers left the board at 19:57:36 UTC. Neither sent a sandbox request during the 1,354.6 seconds before returning. The first click on Acme D2C opened the venture and displayed the saved title. Render reported one instance throughout the sampled interval and zero HTTP requests at each minute sample from 20:00 through 20:20 UTC. |
+| Open-browser recovery after one restart | **Unrun.** No restart was issued and no recovery time was measured. |
+
+The Render connection exposed deployment and status operations. The live Shell and the distinct Restart service action required a signed-in operator session. The edited fictional vault was left in place for the outstanding checks. [Running-instance commands](../deploy/README.md)
+
+The earlier [Docker rehearsal in CI run 77](https://github.com/jderomanis1/chassis/actions/runs/44372930337) remains a separate record of local-container behavior. The service address and credentials are omitted from this repository.
+
+## Render provisioning attempt | November 18, 2026
+
+GitHub confirmed draft PR #13 at `d0f19a756c8f876df3cbee7cfd59dea2a4a4be16` on `codex/render-fictional-demo`. Joe approved one Starter instance through December 1, 2026. The reviewer closed the door.mjs comparison.
+
+| Request field | Value |
+| --- | --- |
+| Operation | Render `create_web_service` in Joe's My Workspace |
+| Source | `https://github.com/jderomanis1/chassis`, branch `codex/render-fictional-demo` |
+| Runtime and build | `docker`, Dockerfile `deploy/Dockerfile`, build context `.` |
+| Compute | `starter`, region `oregon` |
+| Automatic deploys | `no` |
+| Environment | `DEMO_PASSWORD` supplied as a secret |
+
+Render returned `INVALID_ARGUMENT` with the following response.
+
+```text
+received response code 400: passed in repository URL is invalid or unfetchable: https://github.com/jderomanis1/chassis. Accepted formats are: https://github.com/{namespace}/{repository}, https://gitlab.com/{namespace}/{repository}, https://bitbucket.org/{namespace}/{repository}, or https://cursor.com/codebase/{namespace}/{repository}. You may pass in a branch in the branch field.
+```
+
+Workspace inventories before and after the request both showed the same two unrelated services. The create request returned no service or deploy ID. There was no build or runtime log line, and a manual deploy was never triggered.
+
+| Check on the Render address | Result |
+| --- | --- |
+| Wrong-password session request returns 401 | Unrun |
+| Second browser shows the saved edit without reload, with one canvas-editor commit on one path | Unrun |
+| Authenticated cross-site PATCH returns 403 with unchanged vault HEAD | Unrun |
+| After chief-write, the second browser shows Cedar done without reload and history contains three commits | Unrun |
+| First click after 20 idle minutes works and earlier edits persist | Unrun |
+| Already-open browser recovers to the fresh board after one restart, with no error left on screen | Unrun. No recovery time measured. |
+
+[CI run 77](https://github.com/jderomanis1/chassis/actions/runs/44372930337) passed the earlier Docker rehearsal at the pinned source commit.
+
+## Hosted fictional demo | draft PR #13 | November 18
+
+| Check | Evidence |
+| --- | --- |
+| Starting branch | Live `step7-c1-write` matched `94974a2725fa46ccd273868ac5fdd54c1877a1bc` before branching. |
+| Deployment boundary and meeting CLI | At `40d5af0`, six focused local tests passed. A separate local service run started the actual CLI portal, front door and a fresh fictional vault. Wrong password returned 401. Authenticated record PATCH returned 200. A valid-credential, valid-CSRF cross-site PATCH returned 403 and left HEAD unchanged. |
+| Local vault evidence | Baseline `9648cba`, editor commit `bea70a3` on `records/tasks/task-acme-launch-1.md`, then chief commit `2f02e68` on `records/tasks/task-cedar-launch-2.md`. These are disposable **vault** hashes. The three-entry history showed the matching authors and files. |
+| Browser rehearsal | Local Chromium failed at launch with a socket permission error. The Docker rehearsal added in `d8591ba` builds the image, signs in two separate Chromium processes behind a local TLS terminator and checks the vault inside the running container. [PR head checks](https://github.com/jderomanis1/chassis/pull/13/checks) |
+| Render address | No service or plan provisioned at this checkpoint. Hosted wrong-password refusal, live propagation, editor commit, cross-site refusal, chief write, history and idle behavior await a run on Render. |
+
+## November 18 demo sprint | INC-1a and I-002
+
+| Build | Executed check | Result |
+| --- | --- | --- |
+| PR #9 head `72ea32bc` | GitHub Actions run 61, all three jobs | Passed. The [all-extras job](https://github.com/jderomanis1/chassis/actions/runs/44326795343/job/134880143975) records 80 Playwright tests passed in 7.4 minutes. |
+| PR #10 head `10d27598fd336cb0007e0f77cbc98ef989568ddd` | [GitHub Actions run 68](https://github.com/jderomanis1/chassis/actions/runs/44337935376) | Core, portal and all-extras passed. The all-extras job recorded 84 Playwright passes, including `x1.spec.mjs:10`. |
+| I-002 merge into `step7-c1-write` | [Merge commit](https://github.com/jderomanis1/chassis/commit/cd07e0d67ccc98f6cdc6b22082c628878e62a7d0) | `cd07e0d67ccc98f6cdc6b22082c628878e62a7d0`. GitHub records `6cc0c73d7d31fa304d6cb41b97972dbaf5ea0cd8` as the first parent and the checked PR head as the second. |
+| Integration merge `cd07e0d` | [CI run 69](https://github.com/jderomanis1/chassis/actions/runs/44343940964) | Core, portal and all-extras passed. The [browser log](https://github.com/jderomanis1/chassis/actions/runs/44343940964/job/134941132804#step:12:1) records 84 passes, including the flick test. |
+| Integration documentation checkpoint `e371fdf` | [CI run 70](https://github.com/jderomanis1/chassis/actions/runs/44344193431) | Core, portal and all-extras passed. The [browser log](https://github.com/jderomanis1/chassis/actions/runs/44344193431/job/134942025065#step:12:1) records 84 passes, including the flick test. |
+| Flick diagnosis `21239f1` from `e371fdf` | [30 isolated executions of `x1.spec.mjs:10`](https://github.com/jderomanis1/chassis/actions/runs/44349874303) | 29 passed, one failed, zero retries. Execution 3 panned the canvas after auto-fit moved the card. [Failure trace and JSON results](https://github.com/jderomanis1/chassis/actions/runs/44349874303/artifacts/14448222002) |
+| PR #11 [merge `9135a22`](https://github.com/jderomanis1/chassis/commit/9135a22c054f8c990301a5e5b05fa03e9599bd1a) into `step7-c1-write` | [CI run 72](https://github.com/jderomanis1/chassis/actions/runs/44353837120) | Core, portal and all-extras passed on attempt 1 at `9135a22c054f8c990301a5e5b05fa03e9599bd1a`. |
+| Cedar flick test `4a7ce79` | [30 focused Chromium executions](https://github.com/jderomanis1/chassis/actions/runs/44357179794) | 30 passed, 0 failed, one worker, zero retries. The fit saved before the test measured Cedar Rentals. [Playwright log](https://github.com/jderomanis1/chassis/actions/runs/44357179794/job/134988317567#step:7:1) |
+| PR #12 head `0b752800c3534cf8867814a557fb8e21e99f7063` | [CI run 73](https://github.com/jderomanis1/chassis/actions/runs/44358301206) | Core, portal and all-extras passed on attempt 1. |
+| PR #12 [merge `a4ec2abfeaadf33762e7640cac77b81624087357`](https://github.com/jderomanis1/chassis/commit/a4ec2abfeaadf33762e7640cac77b81624087357) into `step7-c1-write` | [CI run 74](https://github.com/jderomanis1/chassis/actions/runs/44364117712) | Core, portal and all-extras passed on attempt 1. Parents in order were `9135a22` and `0b75280`. The tree diff against the PR head was empty (exit 0). |
+| I-002 before implementation | New playback unit suite and portal media policy assertion | Red. The playback module was absent and the portal denied same-origin media. |
+| I-002 product `01a3bbf1` | Local locked all-extras pytest, frontend unit suite, production Vite build | 723 Python and 29 frontend tests passed. Build succeeded. |
+| I-002 local browser attempt | Chromium launch for the 1280px intro test | Process socket creation was denied. Physical Android and audible desktop checks remain open. |
+
+At asset commit `b2254b4e` the red package test failed on the missing HTML source, then passed after the approved recording was wired in. The test checks the portal response, MIME type and SHA-256 of the served file. A separate live HTTP GET at 127.0.0.1:8765 returned all 222,764 bytes with the approved digest. The input, public source and packaged MP3 match. The Vite build, all 29 frontend tests and both focused portal tests passed locally. FFmpeg EBU R128 measured -16.0 LUFS integrated and -2.0 dBTP before gain, -25.1 LUFS and -11.1 dBTP after 0.35 gain.
+
+On the approved-asset build, the complete local Python suite passed 724 tests. The first actual-clip CI run reached playback and exposed console 404s and a narrow-layout test that waited for a hidden label. The follow-up retains the empty-console assertion and checks the editing indicator across reconnects. The four browser cases use the actual MP3. They cover allowed autoplay, click, keydown and an emulated Pixel 7 tap, completion of playback, rerender, reconnect, local requests, page diagnostics and a fresh boot. All four cases passed in run 68. Physical Android Chrome and listening at demo-machine volume remain separate.
+
+Joe's panel approved INC-1a for integration. The actual disconnection and recovery on the walkthrough machine are scheduled for Thursday's recording and Saturday's freeze run. The operator should log the build SHA and both recording timestamps.
+
+## INC-1a review candidate, November 18
+
+Implementation `15a0f9a9e90a28a77943edc487f11641ebff8240` on draft [PR #9](https://github.com/jderomanis1/chassis/pull/9), based on `9ff76ea`. Product source is +47/-9, 56 lines total. Tests and generated files are separate. The local Vite build completed and all 24 frontend unit tests passed. Chromium startup in the builder environment was blocked at OS socket creation. Use the [PR checks](https://github.com/jderomanis1/chassis/pull/9/checks) for Python, browser and audit results on the exact review head.
+
+The browser specs cover five paused controls, a retry button appearing after connection loss, a 100 px paused drag, layout request counts, the first-move notice, and fit after two different saved zooms. A11 checks reconnecting and offline at widths 1280 and 768 and compares the chip's computed color with the approved dark and light text-3 values. Read-only is exercised separately. The independent walkthrough and freeze run remain open.
+
+**Follow-up:** `cursor/read-path-followups-8f6d` starts at `step7-c1-write` `eb37a42`. Portal reads skip a deleted hidden or missing dependency. The editor guard uses clearance. The camera check waits for a stable frame. Editor fields and a 375 pixel task card are 44 pixel targets. CI counts for that head are in the pull request. This is not an independent review. **Date:** 2026-11-18.
+
+
+
+**Snapshot:** Review fixes are commit `c335ad2` on `cursor/uat-canvas-fixes-8f6d`, based on `step7-c1-write` at `06a53bc`. The pull request targets `step7-c1-write` and is not merged. Main remains `42f0fa0`. C1/C2 are not independently reviewed. **Date:** 2026-11-18.
+
+## UAT fixes
+
+These counts are from CI run [44210561714](https://github.com/jderomanis1/chassis/actions/runs/44210561714) on commit `c335ad2`. All three jobs succeeded. They are not SecOps, QE, or Code Reviewer approval. The earlier local Playwright run of 22 passed used Google Chrome and won a version race that CI Chromium lost on run 44208147816. A later local rerun also hit that 409. The counts below are the green run.
+
+| Command | Result |
+| :--- | :--- |
+| all-extras `uv sync --locked --all-extras` then pytest | **721 passed in 62.94s** |
+| core `uv sync --locked` then pytest | **524 passed, 9 skipped in 47.20s** |
+| portal `uv sync --locked --extra portal` then pytest | **685 passed, 8 skipped, 1 warning in 66.45s** |
+| `npm test` | **19 passed**, 0 failed |
+| `npm audit --omit=dev` | 0 vulnerabilities |
+| Playwright on the all-extras job | **22 passed (1.4m)** |
+
+Core skips are the portal module and 8 MCP modules. Portal skips are the 8 MCP modules. The warning is the existing `StarletteDeprecationWarning` for `TestClient` at `tests/portal/conftest.py:6`.
+
+The new tests cover:
+
+1. `/api/version` returns 304 for a matching `If-None-Match`, and the poll interval plus one second of request time is under 3 seconds. A Playwright disk edit appears within 3 seconds.
+2. Undo derived from editor commits restores the prior title as a second commit. `HEAD^` is the edit. A cached version conflicts after a newer edit.
+3. Resending a stored hidden dependency, alone or with a visible id, matches a missing id: 400, identical body, no commit. A visible-only list still keeps the hidden id.
+4. A title edit after the hidden dependency file is deleted saves, drops that id, and does not mention it.
+5. Adding and removing a restricted task leaves snapshot counts, initiative progress, task-card totals, and graph task counts unchanged. The Acme tile, zoomed cards, and progress total are all 5.
+6. A duplicate `depends_on` list returns `{error:{code:"validation", message:"Record update could not be completed"}}` and does not echo the id.
+7. Playwright checks focus return, 44 pixel controls (including Theme, Close editor, Save, and the skip link), the minimap at 1280 after zoom-back and resize, wrapping a long title, one commit for a save started mid-typing, and a 1 pixel camera tolerance. Enter on a card opens the editor, Escape returns focus to that card, Enter in Next step submits, the React Flow credit is not a tab stop, and body focus shows an inset ring.
+8. A second save and an undo stamp the version from the response. The two-undo test expects each save to return 200, and the gated edit restores blocked.
+9. A portal title edit after a deleted hidden dependency returns 200 and drops that id. Test: `tests/portal/test_record_writes.py` (`test_portal_title_edit_drops_a_deleted_hidden_dependency`).
+10. A normal viewer's `/api/undo` body, count, and etag stay the same when a restricted-task commit is added. A cleared viewer still sees that entry. Test: `tests/portal/test_record_writes.py` (`test_restricted_editor_history_is_invisible_to_a_normal_viewer`).
+11. `commit-human` rejects a newly added hidden dependency. Test: `tests/test_human_commits.py` (`test_commit_human_rejects_a_new_hidden_dependency`).
+
+## R1 hidden dependencies and CI
+
+These runs used the working tree on this branch. They are not a fresh three-mode checkout, and they are not SecOps, QE, or Code Reviewer approval. Python 3.12.3. Node 24.22.1 and npm 11.9.0 for the frontend commands. The lock file was not edited.
+
+| Command | Result |
+| :--- | :--- |
+| `uv sync --locked --all-extras` then `.venv/bin/pytest -q` | **709 passed in 70.53s** |
+| `uv sync --locked` then pytest | **519 passed, 9 skipped in 30.18s** |
+| `uv sync --locked --extra portal` then pytest | **673 passed, 8 skipped, 1 warning in 44.12s** |
+| `npm test` | **16 passed**, 0 failed |
+| `npm audit --omit=dev` | 0 vulnerabilities |
+| Playwright, `CHASSIS_CHROMIUM=/usr/bin/google-chrome` | **14 passed (57.8s)** |
+
+Core skips are the portal module and 8 MCP modules. Portal skips are the 8 MCP modules. The warning is the existing `StarletteDeprecationWarning` for `TestClient` at `tests/portal/conftest.py:6`. The new stdio test is one of the MCP skips until the mcp extra is installed. It passed in the all-extras run.
+
+The behavior covered by those new tests:
+
+1. A title PATCH, and an MCP update that omits `depends_on`, saves. The stored hidden dependency stays in the file. The response and the initiative read omit it.
+2. A visible `depends_on` list, including the canvas link payload and the undo payload, merges with the stored hidden ids. Clearing the visible list still leaves the hidden id on disk. Reads omit it.
+3. A newly added hidden id and a newly added missing id return the same 400 body, `{"error":{"code":"validation","message":"invalid dependency"}}`, with neither id in the body, and with no commit. Library and MCP handler errors match each other the same way. `create_from_template` rejects a new hidden dependency and a missing one with the same `invalid dependency` error and writes nothing.
+
+## Step 7 canvas loop
+
+The command canvas now renders a separate `chassis demo-init` vault. Playwright
+launched Google Chrome and exercised the built portal. This is not a SecOps, QE,
+or Code Reviewer approval, and it is not a merge to main.
+
+| Increment | Commit | Result |
+| :--- | :--- | :--- |
+| Font-face check | `30d2ae5` | Scaffold browser check loads Chakra Petch 500 and the other two families |
+| Post-commit audit recovery | `8033bf2` | Middleware audit failure after a successful PATCH keeps committed, commit, and current_version |
+| Restricted layout cleanup | `4f87fc3` | A read removes invisible ids from a valid layout file; corrupt files stay untouched |
+| Live canvas | `60f91d1` | Seven tiles, zoom, drag, edit, undo, conflict, search, and stdio MCP refresh |
+
+Executed on this working tree, not a fresh three-mode checkout:
+
+- `.venv/bin/pytest -q`: **696 passed** in 1116.78s.
+- `npm test`: 8 passed.
+- `npm run contrast`: dark 64 pairs, 0 failures, lowest 5.11; light 64 pairs, 0 failures, lowest 4.74.
+- `npm audit --omit=dev`: 0 vulnerabilities.
+- `npm run build` twice: all 21 static files matched. Production dependencies are unchanged, so the existing 30-entry license list still applies.
+- Playwright with `CHASSIS_CHROMIUM=/usr/local/bin/google-chrome`: scaffold 5, canvas 4, and the live walk-through passed. One live run timed out while the full Python suite was also running; a later solo run passed in 11.5s.
+- The built bundle and the Playwright DOM/layout checks had 0 matches for `task-launch-budget`, the restricted title, owner, and partial body sentence.
+
+Screenshots at 1440x900 are in `evidence/step7-ui/`: dark and light overview with hover, zoomed Ridgeview, edit, and the conflict message.
+
+## Step 7 stretch
+
+| Item | Evidence |
+| :--- | :--- |
+| Hover strip and one camera fit | `6b99c3a`. The tooltip box does not intersect the venture tiles. The viewport is stable after fonts are ready. |
+| X1 hide | `d2c96b5`. H and a drag to the pane edge hide cards. Show hidden restores them. Git HEAD does not move. Screenshots: `dark-x1-hidden.png`, `light-x1-hidden.png`. |
+| X2 command bar | `f544ea4` plus the later link commit's filter fit. Six commands, fuzzy venture match, unknown list. Screenshots: `dark-x2-command.png`, `light-x2-command.png`. |
+| X3 task links | Task-to-task PATCH, cycle message, non-task rejection. Screenshots: `dark-x3-link.png`, `light-x3-link.png`. |
+
+Playwright after these additions: 13 passed (scaffold, canvas, live loop, X1, X2, X3). Focused graph and portal write tests passed. This is not an independent review.
+
+### Review fixes at a5cd405
+
+Detached worktrees of `a5cd40597253659dde0af819e17719f19d17bd34` each removed `.venv`, ran `uv sync --locked`, then `.venv/bin/pytest -q`. The lock SHA-256 stayed `68c9c88f407c84e838c5db81889db37dbb4d378229c0603c58c3c22573640932`. Source status was empty. This is not a SecOps, QE, or Code Reviewer approval.
+
+| Command in that worktree | Result pytest printed |
+| :--- | :--- |
+| `uv sync --locked --all-extras` then `.venv/bin/pytest -q` | **701 passed in 59.29s** |
+| `uv sync --locked` then `.venv/bin/pytest -q` | **515 passed, 8 skipped in 24.46s** |
+| `uv sync --locked --extra portal` then `.venv/bin/pytest -q` | **666 passed, 7 skipped, 1 warning in 35.64s** |
+
+Core skips are 1 portal module and 7 MCP modules. Portal skips are the 7 MCP modules. The warning is `StarletteDeprecationWarning` for `TestClient` and httpx at `tests/portal/conftest.py:6`.
+
+Before fixture and demo repositories set `commit.gpgsign` false, two all-extras runs on `520a639` were not clean: `1 failed, 699 passed in 1093.37s (0:18:13)` (`test_sigterm_finishes_active_transaction_and_releases_lock` exceeded 5 seconds) and `699 passed, 1 error in 1120.67s (0:18:40)` (`git commit` exit 128, `Couldn't find key in agent?`). The counts in the table are the later clean runs.
+
+A fourth detached worktree at `520a639`, whose frontend sources and 21 static files match `a5cd405`, used Node 24.22.1 and npm 11.9.0:
+
+| Check | Result |
+| :--- | :--- |
+| `npm test` | **15 passed**, 0 failed |
+| `npm run contrast` | dark 64 pairs, 0 failures, lowest 5.11; light 64 pairs, 0 failures, lowest 4.74 |
+| `npm audit --omit=dev` | info 0, low 0, moderate 0, high 0, critical 0, total 0 |
+| `npm run build` twice | both builds matched the committed 21 static files, and matched each other |
+
+Playwright then ran alone from `frontend/` with `CHASSIS_CHROMIUM=/usr/local/bin/google-chrome npx playwright test` against the same tree: **14 passed (52.2s)**.
+
+### Fresh locked checkout at 1cb92f4
+
+Three detached worktrees of `1cb92f44e82d55e46cc69aac69ace6b06a7d0a34` started with no virtual environment. Each used `uv sync --locked` and `.venv/bin/pytest -q`. The lock SHA-256 stayed `68c9c88f407c84e838c5db81889db37dbb4d378229c0603c58c3c22573640932`. Source status was empty in all three.
+
+| Installation | Result |
+| :--- | :--- |
+| `uv sync --locked --all-extras` | **698 passed in 1090.89s (0:18:10)** |
+| `uv sync --locked` | **513 passed, 8 skipped in 1384.70s (0:23:04)** |
+| `uv sync --locked --extra portal` | **663 passed, 7 skipped, 1 warning in 1006.48s (0:16:46)** |
+
+The core skips are 1 portal module and 7 MCP modules. The portal skips are the 7 MCP modules. The one warning is the existing Starlette `TestClient` deprecation.
+
+A fourth detached worktree, Node 24.22.1 and npm 11.9.0, ran `npm ci` then:
+
+| Check | Result |
+| :--- | :--- |
+| `npm test` | **14 passed**, 0 failed |
+| `npm run contrast` | dark 64 pairs, 0 failures, lowest 5.11; light 64 pairs, 0 failures, lowest 4.74 |
+| `npm audit --omit=dev` | info 0, low 0, moderate 0, high 0, critical 0, total 0 |
+| `npm run build` twice | both builds matched the committed 21 static files, and matched each other |
+
+Playwright then ran alone in that worktree after `uv sync --locked --all-extras`, with `CHASSIS_CHROMIUM=/usr/local/bin/google-chrome`: **13 passed in 49.3s**. No product code changed.
+
+## Earlier Step 7 resume: C1/C2 and partial F1
+
+All source records and people are fictional. AC2, AC3, AC4, and AC9 pass; later gates remain pending.
+The notes below describe the browser-blocked checkpoint and are kept as history.
+
+**At that checkpoint, Step 7 was not complete.** Main remains at `42f0fa0`. The new code is on
+`step7-c1-write`, gated from merge by independent SecOps review. The runtime/test
+checkpoint is **`83b8d61b06b7b6d04f44d1fcb42f13641b140f38`**; later commits preserve
+sources and update documentation/evidence only. The complete approved source pack
+is under `docs/reference/step7/`; every manifest hash was checked before use.
+Its older dated status/deadline notes are historical. The current demo target is
+Monday, November 23, 2026, morning, America/Phoenix.
+
+### Delivered on the review branch
+
+| Increment | Commit | Test-first evidence and result |
+| :--- | :--- | :--- |
+| C1 shared guard | [d3af932](https://github.com/jderomanis1/chassis/commit/d3af9324a2bfa10f65e412b6e8967d33043a2c72) | New checks first produced 1 failure/51 setup errors; 76 guard/read-boundary checks then passed |
+| C1 record PATCH | [639d607](https://github.com/jderomanis1/chassis/commit/639d6079ad3cfdbda8c3613df8a7a4d9dcc40583) | 28 new checks failed first; 148 portal/update/permission/concurrency checks then passed |
+| C2 layout | [1bcdf60](https://github.com/jderomanis1/chassis/commit/1bcdf60a158d206d0311b7d4832e4a7e9f8607ef) | 16 new checks failed first; 39 layout/visibility checks then passed; full development suite passed 695 |
+| F1 partial scaffold | [83b8d61](https://github.com/jderomanis1/chassis/commit/83b8d61b06b7b6d04f44d1fcb42f13641b140f38) | Node test first failed on absent module; 4 JavaScript checks pass; browser launch blocked |
+
+C1 writes are off by default, require a separately authenticated normal editor,
+and use the existing library transaction. Tests cover wrong/missing origin,
+wrong host, form/non-JSON content, missing/wrong/cross-launch CSRF, fetch metadata,
+actual byte cap, field allowlist, invalid IDs/paths, revocation, rate limit,
+current-version conflict, dirty target, body cap, uniform hidden/missing/ungranted
+refusal, a single record commit, editor attribution, and etag change.
+Normal-only clearance is rechecked under the record lock. Library committed-error
+recovery facts are preserved by the route's tested error mapping.
+
+C2 tests cover per-viewer layout, no record commit, hidden-ID removal before disk
+and response, newly hidden parents/descendants, missing/corrupt input, coordinate
+validation, symlink refusal, and credential rechecks inside the vault lock.
+A previously stored ID that becomes hidden is not returned; the next save removes
+it from the file. This does not provide direct-filesystem isolation.
+
+### Clean locked verification
+
+Three fresh clones of `83b8d61` started with no virtual environment. Each installed
+from the unchanged uv.lock and ran `.venv/bin/pytest -q`.
+
+| Installation | Observed result | Isolation |
+| :--- | :--- | :--- |
+| `uv sync --locked --all-extras` | **695 passed in 158.27s** | MCP and portal installed |
+| `uv sync --locked` | **512 passed, 8 modules skipped in 69.26s** | MCP, Starlette, uvicorn absent |
+| `uv sync --locked --extra portal` | **660 passed, 7 modules skipped, 1 warning in 101.51s** | MCP absent; existing TestClient development warning |
+
+All three stayed clean. Records, agents.yaml, pyproject.toml, and uv.lock remain
+unchanged from `523a8a5`. Lock SHA-256:
+`68c9c88f407c84e838c5db81889db37dbb4d378229c0603c58c3c22573640932`.
+The earlier accepted 598/512/563 checkpoint remains historical evidence below.
+
+### Restricted-content and actual HTTP checks
+
+The extended transport probe passed **95 tests in 71.88s**, with **zero matches
+in 31 captures / 200 output segments** for restricted ID/title/owner/full body/
+partial sentence, including raw and JSON-escaped forms. Capture totals: CLI 3/66,
+real stdio MCP 10/90, portal 18/44 (files/segments). Session CSRF is checked in
+memory and redacted from persisted captures by the existing evidence helper.
+
+A separate actual uvicorn/CLI smoke check used `chassis demo-init` to create a
+new 63-record fictional vault. It exercised all eight GET routes, gated PATCH,
+and layout PUT. All 21 built assets were served byte-identically over loopback.
+One HTTP record update produced exactly one record-only commit by
+`canvas-editor <canvas-editor@chassis.local>`. Hidden/missing writes returned
+identical 404 bytes. Fourteen API/layout capture segments and the static bundle
+had zero restricted-pattern matches; no generated agent credential appeared in
+assets. These are backend/static-delivery checks, not browser or canvas evidence.
+
+The [verification JSON](step7-resume-verification.json) contains counts, hashes,
+provenance, and the actual HTTP result without credential values or response bodies.
+To repeat the transport probe, append `tests/portal/test_record_writes.py` and
+`tests/portal/test_layout.py` to the earlier 50-test Step 7 command below.
+
+### F1 build evidence and browser blocker
+
+- Exact pins: React/React DOM 18.3.1, React Flow MIT core 12.12.1, Vite 8.3.8,
+  Playwright 1.65.1, and the pinned layout/font packages in package-lock.json.
+- Chakra Petch, IBM Plex Sans, and JetBrains Mono are self-hosted in the build.
+  The copied visual CSS and generated theme tokens come from the approved pack.
+- Four JavaScript checks pass. Both original 64-pair contrast checks pass:
+  dark minimum 5.11:1 and light minimum 4.74:1.
+- A locked `npm ci` followed by build reproduced all **21 static asset hashes**.
+  This proves the scaffold build, not the future F2-F6 bundle.
+- `npm audit --omit=dev` reports **0 vulnerabilities**. The license list contains
+  30 production packages, with full notices preserved and served.
+- All five Playwright scaffold cases failed at browser launch before page
+  navigation. `/usr/bin/chromium` could not create its local Unix socket:
+  `socket() failed: Operation not permitted (1)`.
+- The execution policy automatically rejected the elevated browser-test request
+  because sandbox permission requests are disabled. An isolated Playwright
+  headless-shell fallback also failed to download a valid archive. No workaround
+  changed or bypassed that policy.
+
+**No UI pass is claimed.** There are zero implementation screenshots, no DOM leak
+check, no proved live refresh, and no real stdio MCP/canvas loop. F1 contains only
+an API/theme/loading/empty/error shell. F2-F6 and X1-X3 have not started. The
+original source screenshots are reference artifacts, not pictures of this build.
+
+### Remaining gates and review follow-up
+
+Resolve the browser execution environment, finish F1 tests, then continue F2-F6.
+Independent SecOps must review C1/C2 before merge; QE and Code Reviewer verdicts
+are still outstanding. Engineering tests do not substitute for those reviews.
+One exception-path follow-up is specifically recorded: fault-inject the final
+middleware audit append after a successful record commit and preserve recovery
+facts if that append fails. That case has not been tested; do not infer its result
+from the tested library committed-error mapping.
+
+The current user instruction requires stopping on a genuine access blocker.
+Feature work stopped at this checkpoint; there is no claim of Step 7 completion
+or readiness for the Monday demo. No real data, Miro, model call, ask endpoint,
+gateway, hosting, deployment, or agent spawning was used.
+
+## Earlier Step 7 executed checks: partial checkpoint
 
 Started from verified private main **523a8a58b9a28c9d977d0512b14fc4b995ac5d21**.
 Joe's [Step 7 scope](../docs/STEP7-CANVAS-SCOPE.md) supersedes the older P5–P8
