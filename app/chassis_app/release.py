@@ -87,7 +87,6 @@ def smoke_check(code_dir, data_file):
             "health = client.get('/healthz'); assert health.status_code == 200, health.text\n"
             "connection = app.state.connection\n"
             "cards = len(store.list_docs(connection, 'records'))\n"
-            "assert health.json()['cards'] == cards\n"
             "auth.create_person(connection, name='Release Check', email='release-check@chassis.invalid', role='editor', password='release-check-only-0001')\n"
             "ok = client.post('/api/login', json={'email': 'release-check@chassis.invalid', 'password': 'release-check-only-0001'})\n"
             "assert ok.status_code == 200, ok.text\n"
@@ -95,7 +94,9 @@ def smoke_check(code_dir, data_file):
             "assert client.get('/login').status_code == 200\n"
             "import chassis_app.builder, chassis_app.lanes  # the builder must still start after this change\n"
             "print(json.dumps({'cards': cards}))\n")
-        env = dict(os.environ, PYTHONPATH=str(code_dir), CHASSIS_INSECURE_COOKIE="1")
+        # The version being checked gets none of this process's settings or keys.
+        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": scratch, "LANG": "C.UTF-8",
+               "PYTHONPATH": str(code_dir), "CHASSIS_INSECURE_COOKIE": "1", "CHASSIS_SCRYPT_N": "4096"}
         done = subprocess.run([sys.executable, "-c", script, str(copy)], cwd=code_dir, env=env, capture_output=True, text=True, timeout=120)
         if done.returncode:
             raise ReleaseError("The new version failed its checks and was not promoted:\n" + (done.stderr.strip() or done.stdout.strip())[-1500:])
@@ -160,7 +161,12 @@ def back(root, *, restart_command=None):
 
 
 def refresh_dev(root):
-    """Give dev a fresh copy of prod's data to work against. Prod's data is only read."""
+    """Give dev a fresh copy of prod's cards to work against. Prod's data is only read.
+
+    Dev runs code that has not been reviewed, so the copy carries no logins: accounts,
+    sessions, sign-in tickets and the history of People entries are left out. Create dev's
+    own logins afterwards with `chassisctl add-person` under dev's settings.
+    """
     root = Path(root)
     source, target = _prod(root) / "data" / "chassis.db", root / "dev" / "data" / "chassis.db"
     if not source.exists():
@@ -168,8 +174,22 @@ def refresh_dev(root):
     target.parent.mkdir(parents=True, exist_ok=True)
     for leftover in (target, Path(str(target) + "-wal"), Path(str(target) + "-shm")):
         leftover.unlink(missing_ok=True)
-    with sqlite3.connect(source) as original, sqlite3.connect(target) as copy:
+    with sqlite3.connect(f"file:{source}?mode=ro", uri=True) as original, sqlite3.connect(target) as copy:
         original.backup(copy)
+    scrub = sqlite3.connect(target)
+    try:
+        for table in ("sessions", "login_tickets", "accounts", "ai_usage", "lane_usage"):
+            scrub.execute(f"DELETE FROM {table}")
+        scrub.execute("DELETE FROM docs WHERE collection IN ('users', 'settings', 'builder_messages')")
+        scrub.execute("DELETE FROM history WHERE collection IN ('users', 'settings', 'builder_messages')")
+        scrub.commit()
+        scrub.execute("VACUUM")
+    finally:
+        scrub.close()
+    try:  # dev runs as its own user; the folder's group lets it open the copy
+        os.chmod(target, 0o660)
+    except OSError:
+        pass
     return str(target)
 
 

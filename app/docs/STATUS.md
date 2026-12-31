@@ -12,14 +12,16 @@ check on the server.
 
 | Check | Result |
 |---|---|
-| Automated tests, `python -m pytest` | 92 passed, 0 failed |
+| Automated tests, `python -m pytest` | 113 passed, 0 failed |
 | Canvas in a real browser, two people signed in | passed |
 | Manage page and canvas additions in a real browser | passed |
 | Builder chat in a real browser, with a stand-in coding agent | passed |
 | Release drill: change, promote, refuse a broken change, back | passed |
 | Agent connector check | passed |
-| Import of the live canvas data | 41 cards, 8 board items, 1 layout. Counts match. No card with a missing parent. |
+| Three server users kept apart (`tests/e2e/users_check.py`, run as root with real users) | passed, 16 of 16 |
+| Import of the live canvas data, with the first admin created before the import | 41 cards, 8 board items, 1 layout. Counts match. No card with a missing parent. |
 | Backup, wipe, restore on that same data | counts match before and after |
+| Restore from a file name that does not exist, on that same data | refused, nothing changed |
 | Plain-file export | 41 files written |
 
 The automated tests and the Manage and builder checks use made-up data. The import,
@@ -32,7 +34,7 @@ machine. That data is not in this repository.
 |---|---|---|
 | (a) Cards and comments moved over, counts match | Yes, on the build machine | Imported the live data: 41 cards, 8 board items, 1 layout. The live canvas had no comments to move. |
 | (b) Hanna logs in as herself, comments, cannot see the builder | Yes, with a test account | An editor posted a comment through the canvas. History names her. Admin features and the builder answered "forbidden". |
-| (c) A change is made in dev, promoted, then undone with the back button, and prod never breaks | Yes, with one caveat | Promote and back both worked and prod kept its cards. Prod was unreachable for about 0.5 seconds at each restart. A broken change was refused with no restart at all. |
+| (c) A change is made in dev, promoted, then undone with the back button, and prod never breaks | Yes, with one caveat | Promote and back both worked and prod kept its cards. Prod was unreachable for about 0.5 seconds at each restart (8 of 24 health calls failed across three restarts). `deploy/Caddyfile` now tells the web server to hold and retry during that gap; that setting has not been run. A broken change was refused with no restart at all. |
 | (d) Dev is wiped and restored from a backup | Yes | The store file was deleted and restored. Counts matched. |
 | (e) Hermes adds a note and history shows it under Hermes's name | Partly | Proven with a standard agent client using the connector. Not tried with Hermes itself. |
 
@@ -124,7 +126,8 @@ All seven still have to be repeated on the server.
 - The handoff alert against a real n8n.
 - Two-step login with a real phone app. The codes match the published standard's test values.
 - `deploy/Dockerfile` (the build machine had no Docker service), the service files, the
-  backup timer and `deploy/Caddyfile`.
+  backup timer, `deploy/Caddyfile`, `deploy/sudoers-chassis`, `deploy/run-agent` and
+  `deploy/rebuild-page`. (`deploy/setup-users.sh` did run, in the three-user check.)
 - HTTPS and the secure cookie over the internet.
 - Homer chat against the real Claude API.
 - The connector with Hermes itself.
@@ -156,17 +159,25 @@ All seven still have to be repeated on the server.
   impossible.
 - Every layout save is kept in the history, so the history grows with use.
 - The builder lets an admin run a coding agent on the server. That is its purpose and
-  its risk. The agent still runs as whatever user the builder service runs as. Running it
-  as a separate low-privilege user, with no network beyond what it needs, is server set-up
-  described in docs/DEPLOY.md and not yet done or tested.
-- This code has had no independent review. Have a developer read `chassis_app/auth.py`,
-  `chassis_app/api.py` and `chassis_app/builder.py` before real people log in.
+  its risk. The set-up now runs the agent as its own user, and a test with real users
+  proved that user cannot open prod's data, dev's data or the builder's files. Still not
+  done: limiting the agent's network access, and trying the `sudo` rules and service
+  files on a server.
+- A card marked `sensitivity: restricted` is shown to admins only. This is a simple
+  switch, not per-venture permissions. An editor who could see a card before it was
+  restricted may still have it on an open screen until the next sync.
+- A card save from outside the canvas (a script, a future tool) must name the version it
+  started from. The canvas does this by itself.
+- Turning on two-step login signs that person out everywhere, including the page they
+  did it on.
+- Password checking is now deliberately slow (about 0.2 seconds on the build machine)
+  and uses about 64 MB for that moment. Fine for a handful of people.
 - The repository root AGENTS.md still carries Joe's Increment 0 rules. `app/AGENTS.md`
   says which rules apply to this folder.
 
 ## Review so far
 
-Two AI read-throughs on December 30, 2026. Neither ran the code. No person has reviewed it yet.
+Two AI read-throughs and two reviews by people, all on December 30, 2026.
 
 - **Grok.** Its points on the builder (two-step required, review before saving, audit log,
   no shell), the People list and rate limits were fixed.
@@ -176,15 +187,46 @@ Two AI read-throughs on December 30, 2026. Neither ran the code. No person has r
   each with a test. It also asked for a clean environment for the agent and for stopping
   the whole process tree on a timeout. Both done.
 
-Still open from both reviews, because they are server set-up and not code:
-- Run the agent as a separate low-privilege user with limited network access.
-- CPU and memory limits on the agent (settings are in `deploy/chassis-builder.service`, untested).
-- Limit the builder's address to known networks.
+- **Mohammad** (ran the tests on an earlier commit) and **Sherry** (ran all the tests and
+  checks on the previous commit, and proved four of her findings by trying them). Both
+  found real problems the AI read-throughs missed. What they found and what was done:
+
+| Finding | Who | Done | Proof |
+|---|---|---|---|
+| Any editor could read the builder chat through sync, the document list and history | both | The chat moved out of prod's store into the builder's own file. The main app refuses that collection. | test |
+| Undo had no permission check, so an editor could reverse an admin's settings | both | Undo follows the same rules as any other change | test |
+| Editors could edit or delete anyone's comment, including Hermes's | Sherry | Author or admin only | test |
+| The builder checked two-step per account, not per session; a password-only session gained admin powers when two-step was switched on later | both | Sessions record whether they passed a code. Switching two-step on ends every session. The builder needs a session that passed a code within 8 hours. | test |
+| A lane could name any server setting as its key and send it to any address | Mohammad | Keys must be listed on the server with the one host each may go to; https only | test |
+| A save with no version skipped overwrite protection | Mohammad | Card edits and deletes must name a version; the canvas sends the one it last saw | test, browser check |
+| The canvas could miss someone else's change made just before its own save | Mohammad | The reply to your own save no longer moves your place in the feed | browser check |
+| Restore from a missing backup left an empty database | Mohammad | Checked before anything is touched; the old store is kept beside the new one | test, and on the real data |
+| Import failed if an admin had been created first | Mohammad | Existing People entries no longer count as "not empty" | test, and on the real data |
+| The builder ran the agent-editable page build script as itself, before review | Sherry | It never runs it. A separate command may, as the agent's user. | test |
+| Review showed only file names and line counts | Sherry | The full change is shown before Keep | test, browser check |
+| The agent ran as the same user as prod; dev ran unreviewed code and could read prod's data | both | Three users: `chassis`, `chassis-dev`, `chassis-agent`, set by `deploy/setup-users.sh`. Dev's copy of the data carries no logins. | run as root with real users |
+| An editor could set an email on their own People entry and a new account would link to it | Sherry | Only an admin changes an email; a new account never takes an entry that already has an owner | test |
+| "Restricted" cards were visible to everyone, including Hermes | Sherry | Admins only; hidden from sync, search, history and the agent | test |
+| Parallel wrong passwords could slip past the lockout count | Sherry | Counted in one step | test |
+| Recovery codes were short | Sherry | 80 random bits each | test |
+| Password hashing was light | Sherry | Work factor raised four times; old passwords still work | test |
+| The public health check showed the card count | Sherry | It shows only that the app is up and which version | test |
+| Sign-out had no forgery check | Sherry | It has one | test |
+| `sudo` must allow only the restart commands | Sherry | `deploy/sudoers-chassis` lists four fixed commands; it parses, it has not been used | not run |
+| 8 of 25 health requests failed during promote and back | Mohammad | Not fixed in the app. The web server is told to hold and retry. | not run |
+| Dev's copy of prod's data held logins | both | Accounts, sessions and People history are stripped | test |
+
+Still open:
+- Limit the agent user's network access (firewall rule by user; not written).
+- The `sudo` rules, the service files, the Caddy settings and the address limit on the builder have never run.
+- The half-second restart gap itself. Removing it needs a second copy of prod to switch to.
+- Recovery codes are stored hashed without a per-code salt. With 80 random bits each this is not a practical weakness.
 - Uptime monitoring and a check that the nightly backup really ran.
+- No one has re-reviewed these fixes yet.
 
 ## Next
 
-1. A developer reviews this branch.
+1. Mohammad or Sherry re-checks this round of fixes.
 2. Deploy to a server following docs/DEPLOY.md and repeat the seven checks there.
 3. Set up the real coding agent in the builder and try one small change end to end.
 4. Try the connector with Hermes, and one lane with a real AI service.

@@ -1,0 +1,28 @@
+# The dev copy. It runs code that nobody has reviewed yet, so it runs as its own user, which
+# cannot open prod's data, the backups, the builder's files or the other copies' settings.
+# These limits are starting values and have not been tested on a server.
+[Unit]
+Description=Chassis (dev)
+After=network.target
+
+[Service]
+User=chassis-dev
+Group=chassis-dev
+UMask=0007
+WorkingDirectory=/srv/chassis/dev/code
+EnvironmentFile=/etc/chassis/dev.env
+ExecStart=/srv/chassis/venv/bin/python -m chassis_app.cli serve --host 127.0.0.1 --port 8801
+Restart=on-failure
+RestartSec=1
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/chassis/dev/data
+InaccessiblePaths=/srv/chassis/prod /srv/chassis/builder
+MemoryMax=1G
+CPUQuota=100%
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target

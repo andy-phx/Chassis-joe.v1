@@ -13,7 +13,7 @@ is only written or left out.
 | chassis_app/ | The server: database, cards with history and undo, logins with two-step, agent access, lanes and routing, the builder chat, import, backup, promote and back |
 | web/ | The sign-in, Manage and builder pages, the adapter that connects the canvas to the server, and the page build |
 | tests/ | 92 automated tests (made-up data) |
-| tests/e2e/ | Five checks that run the real thing: canvas in a browser, Manage page in a browser, builder chat in a browser, a release drill, an agent connector check |
+| tests/e2e/ | Six checks that run the real thing: canvas in a browser, Manage page in a browser, builder chat in a browser, a release drill, an agent connector check, and (as root) the three server users |
 | deploy/ | Files for running it on a server (written, not yet run on a server) |
 | docs/ | STATUS.md and DEPLOY.md |
 
@@ -50,6 +50,7 @@ Keep that file out of Git. Then:
     python tests/e2e/agent_connector_check.py
     python tests/e2e/manage_check.py
     python tests/e2e/builder_check.py
+    sudo python tests/e2e/users_check.py      # creates three system users; run on a test machine
     # with the server running and two accounts created:
     python tests/e2e/browser_check.py http://127.0.0.1:8800 ADMIN_EMAIL ADMIN_PASSWORD EDITOR_EMAIL EDITOR_PASSWORD
 

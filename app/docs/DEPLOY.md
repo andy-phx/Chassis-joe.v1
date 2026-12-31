@@ -3,6 +3,8 @@
 For the developer. None of this has been run on a real server yet. The app itself, the
 import, backup, restore, promote and back were all run and tested on a build machine.
 Treat the unit files, the Caddyfile and the Dockerfile as a starting point to check.
+One part of the set-up did run: `deploy/setup-users.sh` and the permissions it sets, in
+`tests/e2e/users_check.py`, with real users on the build machine.
 
 ## Layout on the server
 
@@ -14,11 +16,25 @@ Treat the unit files, the Caddyfile and the Dockerfile as a starting point to ch
     /srv/chassis/prod/current -> releases/<id>
     /srv/chassis/prod/data/chassis.db  prod's data
     /srv/chassis/prod/backups/         a backup before every promote, plus nightly backups
-    /etc/chassis/prod.env, dev.env     settings and secrets, mode 600
+    /srv/chassis/builder/              the builder's own files: chat, audit log, version history of dev
+    /srv/chassis/bin/                  run-agent and rebuild-page, owned by root
+    /etc/chassis/prod.env, dev.env, builder.env, agent.env   settings and secrets, one per role
+
+## Three users
+
+    chassis        runs prod and the builder. Owns /srv/chassis/prod and /srv/chassis/builder (mode 700).
+    chassis-dev    runs the dev copy, which runs code nobody has reviewed yet. Cannot open prod's
+                   data, the backups or the builder's files. Reads dev's code, cannot change it.
+    chassis-agent  the coding agent. Can write /srv/chassis/dev/code and nothing else of Chassis.
+
+`sh deploy/setup-users.sh /srv/chassis` creates them and sets the folder permissions. Run it
+again after copying code into `dev/code`. `sudo python tests/e2e/users_check.py` proves the
+separation on a test machine (16 checks, including Keep and Discard across users).
 
 ## Steps
 
-1. A small Ubuntu LTS server. Create a `chassis` user. Open only ports 22, 80 and 443.
+1. A small Ubuntu LTS server. Open only ports 22, 80 and 443. Create the users with
+   `deploy/setup-users.sh` (after step 4).
    Turn on unattended security updates. SSH by key only.
 2. Point two names at the server: one for prod, one for dev.
 3. Install Python 3.11 or newer, Node 18 or newer, Git and Caddy.
@@ -29,16 +45,21 @@ Treat the unit files, the Caddyfile and the Dockerfile as a starting point to ch
    build.py reads `../../chassis-canvas/chassis-canvas.html`, so keep that file beside `app/`
    or pass its path.
 7. Write `/etc/chassis/prod.env` and `dev.env` from `deploy/env.example`. Dev uses port 8801
-   and its own CHASSIS_DB and CHASSIS_WEB_DIR.
-8. Install `deploy/chassis@.service`, `chassis-backup.service` and `chassis-backup.timer`.
-9. First release: `chassisctl promote --root /srv/chassis --restart "systemctl restart chassis@prod"`.
-   Allow the chassis user to run exactly that restart through sudoers.
+   and its own CHASSIS_DB and CHASSIS_WEB_DIR. `prod.env` and `builder.env`: owner root,
+   mode 600. `dev.env`: readable by chassis-dev only, and no real keys in it.
+8. Install `deploy/chassis@.service`, `chassis-dev.service`, `chassis-backup.service`,
+   `chassis-backup.timer` and `deploy/sudoers-chassis` (as `/etc/sudoers.d/chassis`, mode 440).
+9. First release, as the chassis user:
+   `chassisctl promote --root /srv/chassis --restart "sudo -n systemctl restart chassis@prod"`.
 10. Create the store and the first admin, with prod's settings loaded:
     `chassisctl init`, then `chassisctl add-person --name ... --email ... --role admin`.
 11. Import the cards: `chassisctl import chassis-export.json`, then `chassisctl counts`
-    and compare with the counts from the Claude canvas.
+    and compare with the counts from the Claude canvas. The import works after the first
+    admin exists. It refuses to run on top of an existing board.
 12. Put `deploy/Caddyfile` in place with the two real names and start Caddy.
-13. Start `chassis@prod`, `chassis@dev`, the backup timer and, when the agent is set up, `chassis-builder`.
+13. Start `chassis@prod`, `chassis-dev`, the backup timer and, when the agent is set up, `chassis-builder`.
+    Give dev its cards with `chassisctl refresh-dev` (as the chassis user). The copy carries no
+    logins, so create dev's own with `chassisctl add-person` under dev's settings.
 14. Run the 1A checks in docs/STATUS.md on the server. Keep the Claude canvas as the live
     board until every one passes.
 
@@ -84,6 +105,13 @@ Manage, Lanes holds the lanes, each step's default lane, the three rules, the mo
 and the alert address for manual handoffs. Only an admin can save. A lane never holds a
 key. It names the setting in prod.env that does, for example `XAI_API_KEY`.
 
+A lane can only use a key the server has listed, and each key goes to one host only:
+
+    CHASSIS_LANE_KEYS=XAI_API_KEY=api.x.ai,OPENAI_API_KEY=api.openai.com
+
+`ANTHROPIC_API_KEY` is always allowed, to api.anthropic.com. Anything else is refused
+when the lanes are saved and again at the moment a key would be sent. Keys go over https only.
+
 ## The builder chat (1B)
 
 A third service, `deploy/chassis-builder.service`, on its own name and port. It runs from
@@ -91,37 +119,33 @@ A third service, `deploy/chassis-builder.service`, on its own name and port. It 
 cannot break the builder. Only admins can sign in to it.
 
 - It needs `/etc/chassis/builder.env` (see `deploy/env.example`).
-- `CHASSIS_BUILDER_COMMAND` is the coding agent. It has only been run with a stand-in
-  script. Check the real agent's flags before relying on the example.
-- The chassis user needs permission to run the two restart commands, and write access to
-  `/srv/chassis/dev/code` and `/srv/chassis/prod`.
-- The dev folder's version history is kept in `/srv/chassis/dev/versions.git`, outside the
-  folder the agent writes to. The first prompt records the starting point.
-- Only admins with two-step login get in. Every prompt and button press goes to
-  `/srv/chassis/builder-audit.log`. Make that file append-only (`chattr +a`) and include it
-  in the off-server backup.
-- The restart settings are plain commands, for example `sudo systemctl restart chassis@dev`.
+- It runs as the chassis user, from prod's reviewed code. It never runs anything from the
+  dev folder itself.
+- The coding agent and the page rebuild are started as `chassis-agent`, through
+  `/srv/chassis/bin/run-agent` and `/srv/chassis/bin/rebuild-page` (copies of the files in
+  `deploy/`, owned by root). `run-agent`'s agent line is an example that has not been run.
+  Check the real agent's flags. The agent's key lives in `/etc/chassis/agent.env`, which
+  only chassis-agent can read. The builder never sees it.
+- `run-agent` sets the agent's time limit itself, because the builder cannot stop a
+  process that belongs to another user.
+- The builder's chat, audit log and the version history of dev are in
+  `/srv/chassis/builder/`, which neither the agent nor dev can open. Make
+  `/srv/chassis/builder/audit.log` append-only (`chattr +a`) and include the folder in
+  the off-server backup.
+- Before Keep, the builder page shows every line that changed.
+- Only an admin whose current sign-in passed a two-step code in the last 8 hours gets in
+  (`CHASSIS_BUILDER_SESSION_HOURS`).
+- The restart settings are plain commands, for example `sudo -n systemctl restart chassis-dev`.
   They are run as a program with arguments, not through a shell, so they cannot hold
-  pipes or `&&`. Give the chassis user a sudoers rule for exactly those two commands.
+  pipes or `&&`. `deploy/sudoers-chassis` allows exactly four commands and nothing else.
+- `deploy/Caddyfile` limits the builder's name to addresses you list.
 
-### Running the agent with as little power as possible (not yet done or tested)
+### Still to do on the server (not written or not run)
 
-This is the most important hardening step. As written, the agent runs as the same user as
-the builder service, which can write to all of `/srv/chassis`. Before real use:
-
-1. Create a second user, `chassis-agent`, that can write to `/srv/chassis/dev/code` and
-   nothing else under `/srv/chassis`. It must not be able to read `/etc/chassis`, prod's
-   data or the backups, and it must not be able to write to `/srv/chassis/dev/versions.git`.
-   The builder already runs Git with hooks off and ignores any `.git` the agent creates,
-   but the history folder should still be out of its reach.
-2. Set `CHASSIS_BUILDER_COMMAND` to start the agent as that user, for example through a
-   sudoers rule that lets the chassis user run only that one command as `chassis-agent`.
-   The agent's own key goes in that user's environment, not in builder.env.
-3. Limit what that user can reach on the network to the AI service it needs.
-   The builder passes the agent only PATH, a home folder, the language, and the variables
-   named in `CHASSIS_BUILDER_PASS_ENV` (default `ANTHROPIC_API_KEY`).
-4. In Caddy, limit the builder's name to your own addresses.
-5. Then repeat `tests/e2e/builder_check.py`'s steps by hand on the server.
+1. Limit what `chassis-agent` can reach on the network to the AI service it needs, with a
+   firewall rule matched on that user. Not written.
+2. Try the `sudo` rules, the service files and their memory and CPU limits.
+3. Then repeat `tests/e2e/builder_check.py`'s steps by hand on the server, with the real agent.
 
 ## Rules that keep the back button working
 
@@ -132,13 +156,15 @@ the builder service, which can write to all of `/srv/chassis`. Before real use:
 
 ## Monitoring
 
-- An uptime check from outside the server on `/healthz` for prod and the builder.
+- An uptime check from outside the server on `/healthz` for prod and the builder. It says
+  only that the app is up and which version; it says nothing about the data.
 - An alert if the newest file in the nightly backup folder is more than a day old.
 - Failed sign-ins are written to the service log as `chassis.auth` warnings. Review them monthly.
 
 ## Before real people log in
 
 - HTTPS on a real name. The session cookie is only sent over HTTPS.
-- A restore test on the server: back up, restore into dev, compare counts.
+- A restore test on the server: back up, restore into dev, compare counts. Restore checks
+  the backup before touching anything and keeps the replaced store as `chassis.db.before-restore`.
 - An off-server copy of the nightly backups.
 - A second pair of eyes on chassis_app/auth.py and api.py.

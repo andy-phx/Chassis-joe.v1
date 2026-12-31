@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ["CHASSIS_INSECURE_COOKIE"] = "1"
+os.environ["CHASSIS_SCRYPT_N"] = "4096"   # fast password hashing for tests; the default is checked in test_logins
 
 from chassis_app import auth  # noqa: E402
 from chassis_app.api import create_app, ensure_person_card  # noqa: E402

@@ -1,6 +1,5 @@
-# One unit for both copies: chassis@prod and chassis@dev.
-#   /srv/chassis/prod/current -> the release prod runs (set by `chassisctl promote`)
-#   /srv/chassis/dev/current  -> a link to /srv/chassis/dev/code
+# Prod: chassis@prod.  /srv/chassis/prod/current -> the release prod runs (set by `chassisctl promote`).
+# (Dev has its own unit, chassis-dev.service, because it runs as a different user.)
 [Unit]
 Description=Chassis (%i)
 After=network.target
@@ -8,6 +7,7 @@ After=network.target
 [Service]
 User=chassis
 Group=chassis
+UMask=0077
 WorkingDirectory=/srv/chassis/%i/current
 EnvironmentFile=/etc/chassis/%i.env
 ExecStart=/srv/chassis/venv/bin/python -m chassis_app.cli serve --host 127.0.0.1 --port ${CHASSIS_PORT}

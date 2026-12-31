@@ -13,8 +13,10 @@ from chassis_app.webauth import COOKIE, ApiError, body
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web" / "dist"
 RELEASE = Path(__file__).resolve().parent.parent.name  # in prod this is the release folder's name
-SERVER_ONLY = {"runs", "builder_messages"}  # written by the server, never straight from a browser
+SERVER_ONLY = {"runs"}        # written by the server, never straight from a browser
 ADMIN_ONLY = {"settings"}
+HIDDEN = {"builder_messages"}  # the builder keeps its chat in its own file; this app never shows or stores it
+VERSIONED = {store.CARDS}     # a change to these must say which version it started from
 
 
 def _slug(text):
@@ -22,15 +24,22 @@ def _slug(text):
 
 
 def ensure_person_card(connection, account_id, *, name, email, role_label):
-    """Give an account an entry in the People list, so comments and history show a real name."""
+    """Give an account its own entry in the People list, so comments and history show a real name.
+
+    An existing entry is reused only if it has that email AND no account is linked to it yet
+    (for example a person imported from the Claude canvas). An entry that already belongs to
+    someone is never handed to a new account.
+    """
+    taken = {row["person_id"] for row in connection.execute("SELECT person_id FROM accounts WHERE person_id IS NOT NULL")}
+    person_id = None
     for doc in store.list_docs(connection, "users"):
-        if email and (doc["data"].get("email") or "").lower() == email.lower():
+        if email and (doc["data"].get("email") or "").lower() == email.lower() and doc["id"] not in taken:
             person_id = doc["id"]
             break
-    else:
+    if person_id is None:
         person_id = "user-" + _slug(name)
-        taken = {doc["id"] for doc in store.list_docs(connection, "users")}
-        while person_id in taken:
+        existing = {doc["id"] for doc in store.list_docs(connection, "users")}
+        while person_id in existing:
             person_id = "user-" + _slug(name) + "-" + secrets.token_hex(2)
         store.put(connection, "users", person_id, {"name": name, "email": email, "role": role_label}, store.SYSTEM)
     with db.write(connection):
@@ -48,86 +57,167 @@ def create_app(db_file=None, web_dir=None):
     who_is = webauth.install(app, connection, web_dir, extra_session=lambda: {"ai": ai.configured()})
     account, person, admin, agent = who_is.account, who_is.person, who_is.admin, who_is.agent
 
-    def may_write(collection, who, doc_id=None, deleting=False):
+    def restricted(data):
+        return isinstance(data, dict) and data.get("sensitivity") == "restricted"
+
+    def may_see(doc, who):
+        """Cards marked restricted go to admins only. The builder's chat goes to nobody here."""
+        if doc["collection"] in HIDDEN:
+            return False
+        return not (doc["collection"] == store.CARDS and restricted(doc.get("data")) and who["role"] != "admin")
+
+    def visible(collection):
+        if collection in HIDDEN:
+            raise store.NotFound(f"Unknown collection: {collection}")
+
+    def may_write(collection, who, doc_id=None, *, deleting=False, changes=None):
+        """One place decides who may change what. Saving, deleting and undo all come through here."""
+        visible(collection)
+        admin_role = who["role"] == "admin"
         if collection in SERVER_ONLY:
             raise ApiError(403, "forbidden", "That is written by Chassis itself.")
-        if collection in ADMIN_ONLY and who["role"] != "admin":
+        if collection in ADMIN_ONLY and not admin_role:
             raise ApiError(403, "forbidden", "Only an admin can change settings.")
-        if collection == "users" and who["role"] != "admin" and (deleting or doc_id != who["person_id"]):
-            raise ApiError(403, "forbidden", "You can change your own entry in the People list. An admin changes the others.")
+        if collection == "users" and not admin_role:
+            if deleting or doc_id != who["person_id"]:
+                raise ApiError(403, "forbidden", "You can change your own entry in the People list. An admin changes the others.")
+            if isinstance(changes, dict) and "email" in changes:
+                current = store.get(connection, "users", doc_id)["data"].get("email")
+                if changes["email"] != current:
+                    raise ApiError(403, "forbidden", "Only an admin can change the email on a People entry.")
+        if collection == "comments" and not admin_role and doc_id is not None:
+            try:
+                author = store.get(connection, "comments", doc_id)["data"].get("author")
+            except store.NotFound:
+                author = who["person_id"]
+            if author != who["person_id"]:
+                raise ApiError(403, "forbidden", "Only the person who wrote a comment, or an admin, can change or delete it.")
+        if collection == store.CARDS and not admin_role and doc_id is not None:
+            try:
+                existing = store.get(connection, store.CARDS, doc_id)["data"]
+            except store.NotFound:
+                existing = None
+            if restricted(existing) or restricted(changes):
+                raise store.NotFound("That item does not exist.")   # restricted cards are an admin matter
+
+    def need_version(collection, doc_id, expected, claimed=None):
+        """An edit or delete of a card must name the version it started from, so nothing is overwritten blind."""
+        if collection not in VERSIONED or expected is not None or isinstance(claimed, int):
+            return
+        try:
+            store.get(connection, collection, doc_id)
+        except store.NotFound:
+            return  # a new card has no earlier version
+        raise ApiError(428, "version_required", "Say which version of the card your change is based on.")
 
     @app.get("/healthz")
     def healthz():
         connection.execute("SELECT 1").fetchone()
-        return {"ok": True, "cards": len(store.list_docs(connection, store.CARDS)), "release": RELEASE}
+        return {"ok": True, "release": RELEASE}
 
     # ---- the data API the canvas uses ----
     @app.get("/api/sync")
     def sync(since: int = 0, who=Depends(person)):
         if since <= 0:
-            docs = [doc for name in sorted(store.COLLECTIONS) for doc in store.list_docs(connection, name)]
+            docs = [doc for name in sorted(store.COLLECTIONS - HIDDEN) for doc in store.list_docs(connection, name) if may_see(doc, who)]
             return {"seq": store.latest_seq(connection), "full": True, "changes": docs}
-        return store.changes_since(connection, since) | {"full": False}
+        result = store.changes_since(connection, since)
+        changes = []
+        for doc in result["changes"]:
+            if doc["collection"] in HIDDEN:
+                continue
+            if not may_see(doc, who):   # a card that became restricted disappears for non-admins
+                doc = doc | {"deleted": True, "data": None}
+            changes.append(doc)
+        return {"seq": result["seq"], "full": False, "changes": changes}
 
     @app.get("/api/docs/{collection}")
     def list_collection(collection: str, include_archived: bool = False, who=Depends(person)):
-        return {"docs": store.list_docs(connection, collection, include_archived=include_archived)}
+        visible(collection)
+        return {"docs": [doc for doc in store.list_docs(connection, collection, include_archived=include_archived) if may_see(doc, who)]}
 
     @app.get("/api/docs/{collection}/{doc_id}")
     def read_doc(collection: str, doc_id: str, who=Depends(person)):
-        return store.get(connection, collection, doc_id)
+        visible(collection)
+        doc = store.get(connection, collection, doc_id)
+        if not may_see(doc, who):
+            raise store.NotFound("That item does not exist.")
+        return doc
 
     @app.put("/api/docs/{collection}/{doc_id}")
     async def put_doc(collection: str, doc_id: str, request: Request, who=Depends(person)):
-        may_write(collection, who, doc_id)
         data = await body(request)
+        content = data.get("data")
+        may_write(collection, who, doc_id, changes=content if isinstance(content, dict) else None)
+        need_version(collection, doc_id, data.get("expected_version"), (content or {}).get("version") if isinstance(content, dict) else None)
         if collection == "settings" and doc_id == lanes.SETTINGS_ID:
-            data["data"] = lanes.validate(data.get("data") or {})
-        if collection == "comments" and isinstance(data.get("data"), dict):
-            # The canvas lets a browser pick who it is commenting as. Here the author is always the signed-in person.
+            content = lanes.validate(content or {})
+        if collection == "comments" and isinstance(content, dict):
+            # The canvas lets a browser pick who it is commenting as. Here the author is always the real one.
             try:
                 author = store.get(connection, "comments", doc_id)["data"].get("author")
             except store.NotFound:
                 author = auth.actor_for(who).id
-            data["data"] = data["data"] | {"author": author}
-        return store.put(connection, collection, doc_id, data.get("data"), auth.actor_for(who), expected_version=data.get("expected_version"))
+            content = content | {"author": author}
+        return store.put(connection, collection, doc_id, content, auth.actor_for(who), expected_version=data.get("expected_version"))
 
     @app.patch("/api/docs/{collection}/{doc_id}")
     async def patch_doc(collection: str, doc_id: str, request: Request, who=Depends(person)):
-        may_write(collection, who, doc_id)
+        data = await body(request)
+        changes = data.get("changes")
+        may_write(collection, who, doc_id, changes=changes if isinstance(changes, dict) else None)
         if collection == "settings":
             raise ApiError(400, "invalid", "Save settings whole, not in parts.")
-        data = await body(request)
-        if collection == "comments" and isinstance(data.get("changes"), dict):
-            data["changes"].pop("author", None)
-        return store.patch(connection, collection, doc_id, data.get("changes"), auth.actor_for(who), expected_version=data.get("expected_version"))
+        need_version(collection, doc_id, data.get("expected_version"), (changes or {}).get("version") if isinstance(changes, dict) else None)
+        if collection == "comments" and isinstance(changes, dict):
+            changes.pop("author", None)
+        return store.patch(connection, collection, doc_id, changes, auth.actor_for(who), expected_version=data.get("expected_version"))
 
     @app.delete("/api/docs/{collection}/{doc_id}")
     def delete_doc(collection: str, doc_id: str, expected_version: int | None = None, who=Depends(person)):
         may_write(collection, who, doc_id, deleting=True)
+        need_version(collection, doc_id, expected_version)
         return store.delete(connection, collection, doc_id, auth.actor_for(who), expected_version=expected_version)
 
     @app.post("/api/cards/{card_id}/archive")
     def archive(card_id: str, who=Depends(person)):
+        may_write(store.CARDS, who, card_id, deleting=True)
         return {"changed": store.set_archived(connection, card_id, True, auth.actor_for(who))}
 
     @app.post("/api/cards/{card_id}/unarchive")
     def unarchive(card_id: str, who=Depends(person)):
+        may_write(store.CARDS, who, card_id, deleting=True)
         return {"changed": store.set_archived(connection, card_id, False, auth.actor_for(who))}
 
     @app.get("/api/search")
     def search(q: str = "", who=Depends(person)):
-        return {"hits": store.search_cards(connection, q)}
+        return {"hits": [doc for doc in store.search_cards(connection, q) if may_see(doc, who)]}
+
+    def entry_visible(entry, who):
+        if entry["collection"] in HIDDEN:
+            return False
+        if entry["collection"] == store.CARDS and who["role"] != "admin":
+            return not (restricted(entry["before"]) or restricted(entry["after"]))
+        return True
 
     @app.get("/api/history")
     def history(collection: str | None = None, id: str | None = None, limit: int = 50, before: int | None = None, who=Depends(person)):
-        return {"entries": store.history(connection, collection=collection, doc_id=id, limit=limit, before_seq=before)}
+        if collection:
+            visible(collection)
+        entries = store.history(connection, collection=collection, doc_id=id, limit=limit, before_seq=before)
+        return {"entries": [entry for entry in entries if entry_visible(entry, who)]}
 
     @app.post("/api/undo")
     async def undo(request: Request, who=Depends(person)):
         data = await body(request)
         if not isinstance(data.get("seq"), int):
             raise ApiError(400, "invalid", "Name the change to undo by its number.")
+        found = [entry for entry in store.history(connection, limit=1, before_seq=data["seq"] + 1) if entry["seq"] == data["seq"]]
+        if not found or not entry_visible(found[0], who):
+            raise store.NotFound("That change does not exist.")
+        # Undo is a change like any other: whoever could not make it by hand cannot make it by undoing.
+        may_write(found[0]["collection"], who, found[0]["id"], deleting=found[0]["before"] is None,
+                  changes=found[0]["before"] if isinstance(found[0]["before"], dict) else None)
         return store.undo(connection, data["seq"], auth.actor_for(who))
 
     # ---- admin: accounts and agent keys ----
@@ -183,19 +273,28 @@ def create_app(db_file=None, web_dir=None):
         return {"id": account_id, "key": auth.rotate_agent_key(connection, account_id)}
 
     # ---- agents (Hermes): read cards, add notes, nothing else ----
+    def agent_cards_visible():
+        return [doc["data"] for doc in store.list_docs(connection, store.CARDS) if not restricted(doc["data"])]
+
+    def agent_card_or_404(card_id):
+        card = store.get(connection, store.CARDS, card_id if isinstance(card_id, str) else "")["data"]
+        if restricted(card):
+            raise store.NotFound("That item does not exist.")
+        return card
+
     @app.get("/api/agent/cards")
     def agent_cards(who=Depends(agent)):
-        return {"cards": [doc["data"] for doc in store.list_docs(connection, store.CARDS)]}
+        return {"cards": agent_cards_visible()}
 
     @app.get("/api/agent/cards/{card_id}")
     def agent_card(card_id: str, who=Depends(agent)):
-        card = store.get(connection, store.CARDS, card_id)["data"]
+        card = agent_card_or_404(card_id)
         notes = [doc["data"] for doc in store.list_docs(connection, "comments") if doc["data"].get("card_id") == card_id]
         return {"card": card, "notes": sorted(notes, key=lambda note: note.get("created_at") or "")}
 
     @app.get("/api/agent/search")
     def agent_search(q: str = "", who=Depends(agent)):
-        return {"cards": [doc["data"] for doc in store.search_cards(connection, q)]}
+        return {"cards": [doc["data"] for doc in store.search_cards(connection, q) if not restricted(doc["data"])]}
 
     @app.post("/api/agent/notes")
     async def agent_note(request: Request, who=Depends(agent)):
@@ -203,7 +302,7 @@ def create_app(db_file=None, web_dir=None):
         text, card_id = data.get("text"), data.get("card_id")
         if not isinstance(text, str) or not text.strip() or len(text) > 8000:
             raise ApiError(400, "invalid", "A note needs 1 to 8,000 characters of text.")
-        store.get(connection, store.CARDS, card_id if isinstance(card_id, str) else "")
+        agent_card_or_404(card_id)
         actor = auth.actor_for(who)
         note_id = "comment-" + secrets.token_hex(8)
         saved = store.put(connection, "comments", note_id,
@@ -239,6 +338,8 @@ def create_app(db_file=None, web_dir=None):
         card_id = (await body(request)).get("card_id")
         if not isinstance(card_id, str):
             raise ApiError(400, "invalid", "Name the card.")
+        if not may_see(store.get(connection, store.CARDS, card_id), who):
+            raise store.NotFound("That item does not exist.")
         return {"run": await lanes.run_step(connection, step_id, card_id, auth.actor_for(who), transport=app.state.lane_transport)}
 
     @app.post("/api/runs/{run_id}/complete")

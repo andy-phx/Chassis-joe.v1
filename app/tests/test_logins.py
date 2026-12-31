@@ -105,6 +105,8 @@ def test_an_editor_changes_only_their_own_entry_in_the_people_list(admin, editor
     assert editor.send("DELETE", f"/api/docs/users/{mine}").status_code == 403
     assert admin.send("PATCH", f"/api/docs/users/{mine}", {"changes": {"role": "Assistant"}}).status_code == 200
     assert admin.get(f"/api/docs/users/{theirs}").json()["data"]["name"] == "Avery Admin"
+    assert editor.send("PATCH", f"/api/docs/users/{mine}", {"changes": {"email": "ceo@example.test"}}).status_code == 403
+    assert editor.send("PUT", f"/api/docs/users/{mine}", {"data": {"name": "Eden", "email": "ceo@example.test"}}).status_code == 403
 
 
 def test_costly_endpoints_are_rate_limited_per_person(admin, editor, monkeypatch):
@@ -118,3 +120,59 @@ def test_writes_are_rate_limited(editor, monkeypatch):
     monkeypatch.setenv("CHASSIS_LIMIT_WRITES", "5")
     codes = [editor.send("PUT", f"/api/docs/records/card-{n}", card()).status_code for n in range(7)]
     assert codes == [200] * 5 + [429] * 2
+
+
+def test_a_new_account_is_never_handed_someone_elses_people_entry(app, connection, admin, editor):
+    """Even if an existing person's entry carries the newcomer's email, the newcomer gets their own."""
+    mine = editor.account["person_id"]
+    assert admin.send("PATCH", f"/api/docs/users/{mine}", {"changes": {"email": "newcomer@example.test"}}).status_code == 200
+    made = admin.send("POST", "/api/admin/accounts", {"name": "New Comer", "email": "newcomer@example.test", "role": "editor", "password": PASSWORD})
+    assert made.status_code == 200
+    newcomer = Signed(app, "newcomer@example.test")
+    assert newcomer.account["person_id"] != mine
+    # an entry nobody owns yet (for example a person imported from the old canvas) is still picked up
+    admin.send("PUT", "/api/docs/users/user-imported", {"data": {"name": "Imported Person", "email": "imported@example.test"}})
+    admin.send("POST", "/api/admin/accounts", {"name": "Imported Person", "email": "imported@example.test", "role": "editor", "password": PASSWORD})
+    assert Signed(app, "imported@example.test").account["person_id"] == "user-imported"
+
+
+def test_the_public_health_check_says_nothing_about_the_data(app, admin):
+    admin.send("PUT", "/api/docs/records/venture-cedar", card())
+    assert set(TestClient(app).get("/healthz").json()) == {"ok", "release"}
+
+
+def test_signing_out_needs_the_page_token(editor):
+    assert editor.client.post("/api/logout").status_code == 403
+    assert editor.get("/api/sync").status_code == 200
+    assert editor.send("POST", "/api/logout").status_code == 200
+
+
+def test_wrong_guesses_sent_at_the_same_moment_are_all_counted(app, connection):
+    import threading
+    add_person(connection, "Eden Editor", "eden@example.test", "editor")
+    results = []
+    def guess(n):
+        try:
+            auth.login(connection, "eden@example.test", f"wrong-guess-number-{n}")
+        except auth.AuthError as exc:
+            results.append(exc.status)
+    threads = [threading.Thread(target=guess, args=(n,)) for n in range(auth.MAX_FAILED)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(results) == auth.MAX_FAILED
+    with __import__("pytest").raises(auth.AuthError) as locked:
+        auth.login(connection, "eden@example.test", PASSWORD)
+    assert locked.value.status == 429
+
+
+def test_password_hashes_use_the_strong_setting_and_older_ones_still_work(monkeypatch):
+    monkeypatch.delenv("CHASSIS_SCRYPT_N")
+    fresh = auth._hash_password("a-long-enough-password")
+    assert fresh.startswith("scrypt$65536$") and auth._check_password("a-long-enough-password", fresh)
+    assert not auth._check_password("a-different-password!", fresh)
+    import base64, hashlib
+    salt = b"0123456789abcdef"
+    old = "scrypt$" + base64.b64encode(salt).decode() + "$" + base64.b64encode(hashlib.scrypt(b"an-older-password-1", salt=salt, n=2 ** 14, r=8, p=1, dklen=32)).decode()
+    assert auth._check_password("an-older-password-1", old)

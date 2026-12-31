@@ -1,7 +1,13 @@
 # Caddy gets and renews the HTTPS certificates by itself once the names point at this server.
+# This file has not been run.
 chassis.example.com {
 	encode gzip
-	reverse_proxy 127.0.0.1:8800
+	reverse_proxy 127.0.0.1:8800 {
+		# A promote or a step back restarts Chassis, which takes about half a second. While it is
+		# down, hold the request and try again instead of showing an error.
+		lb_try_duration 8s
+		lb_try_interval 200ms
+	}
 }
 
 # The dev copy. Keep it behind its own name and only give its logins to people who build.
@@ -10,8 +16,11 @@ chassis-dev.example.com {
 	reverse_proxy 127.0.0.1:8801
 }
 
-# The builder chat. Admins only. Consider limiting it to your own addresses as well.
+# The builder chat. Admins only, and only from the addresses you list.
 chassis-builder.example.com {
+	# Replace with your own addresses (home, office, VPN). Everyone else gets "not found".
+	@elsewhere not remote_ip 203.0.113.10 203.0.113.11
+	respond @elsewhere 404
 	encode gzip
 	reverse_proxy 127.0.0.1:8802
 }

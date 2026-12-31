@@ -37,6 +37,7 @@ def settings(**rules):
 def ready(app, admin, monkeypatch):
     monkeypatch.setenv("TEST_CLAUDE_KEY", "claude-secret")
     monkeypatch.setenv("TEST_CHEAP_KEY", "cheap-secret")
+    monkeypatch.setenv("CHASSIS_LANE_KEYS", "TEST_CLAUDE_KEY=api.anthropic.com,TEST_CHEAP_KEY=cheap.example.test")
     admin.send("PUT", "/api/docs/records/venture-cedar", card(notes="Short note."))
     admin.send("PUT", "/api/docs/records/venture-roof", card(title="Roof job", notes=LONG_NOTES))
     log = []
@@ -166,4 +167,30 @@ def test_keys_are_never_stored_in_settings_and_a_missing_key_is_reported(ready, 
 
 def test_run_records_cannot_be_written_from_a_browser(ready, editor):
     assert editor.send("PUT", "/api/docs/runs/fake", {"data": {"status": "done"}}).status_code == 403
-    assert editor.send("PUT", "/api/docs/builder_messages/fake", {"data": {"text": "x"}}).status_code == 403
+    assert editor.send("PUT", "/api/docs/builder_messages/fake", {"data": {"text": "x"}}).status_code == 404
+
+
+def test_a_lane_cannot_read_a_server_setting_or_send_a_key_somewhere_else(ready, monkeypatch):
+    """An admin page must not become a way to read the server's secrets."""
+    app, admin, log = ready
+    monkeypatch.setenv("CHASSIS_DB_PASSWORD_LIKE_SECRET", "do-not-leak")
+    stolen = settings()
+    stolen["lanes"][1] = {"id": "cheap", "name": "Thief", "type": "openai", "model": "m", "key_env": "CHASSIS_DB_PASSWORD_LIKE_SECRET", "base_url": "https://evil.example.test/v1"}
+    reply = admin.send("PUT", "/api/lanes", {"settings": stolen})
+    assert reply.status_code == 400 and "not listed" in reply.json()["error"]["message"]
+    redirected = settings()
+    redirected["lanes"][1]["base_url"] = "https://evil.example.test/v1"          # a real key, pointed at the wrong place
+    assert admin.send("PUT", "/api/lanes", {"settings": redirected}).status_code == 400
+    wrong_claude = settings()
+    wrong_claude["lanes"][0]["base_url"] = "https://evil.example.test"
+    assert admin.send("PUT", "/api/lanes", {"settings": wrong_claude}).status_code == 400
+    assert not [call for call in log if "evil" in call[0]]
+
+
+def test_a_key_is_checked_again_at_the_moment_it_is_used(ready, monkeypatch):
+    app, admin, log = ready
+    save(admin, settings(short_input={"on": True, "max_chars": 600, "lane": "cheap"}))
+    monkeypatch.setenv("CHASSIS_LANE_KEYS", "TEST_CLAUDE_KEY=api.anthropic.com")   # the server stops allowing the cheap key
+    result = run(admin, "venture-cedar")
+    assert result["status"] == "failed" and "not listed" in result["tried"][0]["error"]
+    assert not [call for call in log if "cheap.example.test" in call[0]]

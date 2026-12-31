@@ -24,7 +24,10 @@ Settings, all from the environment:
   CHASSIS_DEV_RESTART       command that restarts the dev copy
   CHASSIS_PROD_RESTART      command that restarts prod
   CHASSIS_BUILDER_TIMEOUT   seconds one prompt may run (default 900)
-  CHASSIS_BUILDER_AUDIT     where the audit log goes (default <root>/builder-audit.log)
+  CHASSIS_BUILDER_DIR       the builder's own folder (default <root>/builder): version history,
+                            chat and audit log. The agent and the dev copy must not be able to write it.
+  CHASSIS_BUILDER_REBUILD   optional command that rebuilds the page in the agent's sandbox
+  CHASSIS_BUILDER_SESSION_HOURS  how long a sign-in is good for here (default 8)
 
 The restart commands are run as fixed programs with arguments. No shell reads them.
 """
@@ -34,7 +37,6 @@ import secrets
 import shlex
 import signal
 import subprocess
-import sys
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -60,7 +62,7 @@ class VersionError(RuntimeError):
 class Versions:
     """The dev folder's version history.
 
-    The history lives OUTSIDE the folder the agent can write to (<root>/dev/versions.git),
+    The history lives OUTSIDE the folder the agent can write to (<root>/builder/versions.git),
     and every Git command here runs with hooks and repository-supplied programs switched
     off. So nothing the agent writes into the dev folder can make Git run code when the
     builder saves, discards or lists a change.
@@ -132,6 +134,14 @@ class Versions:
             self.git("add", "-N", "-f", "--", *hidden)
         return self.git("diff", "--stat", "HEAD").stdout.strip()[-3000:]
 
+    def diff(self):
+        """Every waiting change as text: what was removed and what was added."""
+        _, hidden = self._status()
+        self.git("add", "-N", ".")
+        if hidden:
+            self.git("add", "-N", "-f", "--", *hidden)
+        return self.git("diff", "--no-color", "--no-ext-diff", "HEAD", check=True).stdout
+
     def save(self, prompt):
         """Keep: commit everything that changed. Returns the version and its files, or None."""
         _, hidden = self._status()
@@ -191,6 +201,11 @@ def run_agent(arguments, code, timeout):
             os.killpg(process.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
+        except PermissionError:
+            # The agent runs as another user (as it should on a server), so this process may not
+            # stop it. deploy/run-agent sets its own time limit for exactly this case.
+            process.kill()
+            return "The agent ran out of time. It runs as another user, so its own time limit has to stop it.", True
         process.communicate()
         return "The agent ran out of time and was stopped.", True
     try:  # anything it left running in the background goes too
@@ -207,31 +222,47 @@ def _restart(command):
 
 
 def rebuild_page(code):
-    """Rebuild the canvas page when the web folder changed. Reports instead of failing the whole change."""
-    script = Path(code) / "web" / "build.py"
-    if not script.is_file() or not (Path(code) / "web" / "node_modules").is_dir():
-        return "The page was not rebuilt (the web libraries are not installed in dev)."
-    done = subprocess.run([sys.executable, str(script)], cwd=Path(code) / "web", capture_output=True, text=True, timeout=300)
-    return "" if done.returncode == 0 else "The page rebuild failed: " + (done.stderr or done.stdout)[-400:]
+    """Rebuild the canvas page after a change to the web folder.
+
+    The build script lives in the dev folder, so the agent can edit it. The builder never
+    runs it as itself. It runs only if CHASSIS_BUILDER_REBUILD names a command (which should
+    start it as the agent's low-privilege user), with the same bare environment the agent gets.
+    """
+    command = os.environ.get("CHASSIS_BUILDER_REBUILD", "")
+    if not command:
+        return "The page was not rebuilt. Rebuild it in dev to see changes to the web folder."
+    output, failed = run_agent(shlex.split(command), Path(code) / "web", 300)
+    return "The page rebuild failed: " + output[-400:] if failed else ""
 
 
 def create_builder_app(db_file=None, root=None, web_dir=None):
     root = Path(root or os.environ["CHASSIS_ROOT"])
     code = root / "dev" / "code"
-    versions = Versions(root / "dev" / "versions.git", code)
+    # Everything the builder keeps for itself sits in one folder that neither the agent nor
+    # the dev copy should be able to write: the version history, the chat and the audit log.
+    home = Path(os.environ.get("CHASSIS_BUILDER_DIR") or root / "builder")
+    home.mkdir(parents=True, exist_ok=True)
+    versions = Versions(home / "versions.git", code)
     web_dir = Path(web_dir or os.environ.get("CHASSIS_WEB_DIR") or WEB_DIR)
-    audit_file = Path(os.environ.get("CHASSIS_BUILDER_AUDIT") or root / "builder-audit.log")
-    connection = db.connect(db_file)
+    audit_file = Path(os.environ.get("CHASSIS_BUILDER_AUDIT") or home / "audit.log")
+    connection = db.connect(db_file)          # prod's accounts: who may sign in
     db.init(connection)
+    chat = db.connect(home / "builder.db")    # the builder's own file: its chat never enters prod's data
+    db.init(chat)
+    max_age = float(os.environ.get("CHASSIS_BUILDER_SESSION_HOURS", "8")) * 3600
     app = FastAPI(title="Chassis builder", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.connection = connection
     who_is = webauth.install(app, connection, web_dir, extra_session=lambda: {"builder": True})
     job = {"running": False, "lock": threading.Lock(), "thread": None, "prompt": ""}
 
     def admin(who=Depends(who_is.admin)):
-        """The builder can run code on the server, so a password alone is never enough."""
+        """The builder can run code on the server. It needs a session that itself passed the
+        second step, recently. An account that merely has two-step switched on is not enough."""
         if not who["two_step"]:
             raise ApiError(403, "two_step_required", "Set up two-step login (in Chassis, under Manage, Security) to use the builder.")
+        signed_in = datetime.fromisoformat(who["signed_in_at"].replace("Z", "+00:00"))
+        if not who.get("strong_session") or (datetime.now(timezone.utc) - signed_in).total_seconds() > max_age:
+            raise ApiError(401, "auth", "Sign in again with your code to use the builder.")
         return who
 
     def audit(event, who, **details):
@@ -244,7 +275,7 @@ def create_builder_app(db_file=None, root=None, web_dir=None):
 
     def say(role, text, actor, **extra):
         message_id = "bm-" + secrets.token_hex(8)
-        return store.put(connection, "builder_messages", message_id, {"role": role, "text": text} | extra, actor)["data"]
+        return store.put(chat, "builder_messages", message_id, {"role": role, "text": text} | extra, actor)["data"]
 
     def work(prompt, who):
         name = f"{who['name']} <{who['email']}>"
@@ -299,10 +330,18 @@ def create_builder_app(db_file=None, root=None, web_dir=None):
 
     @app.get("/api/builder/thread")
     def thread(who=Depends(admin)):
-        messages = sorted((doc["data"] for doc in store.list_docs(connection, "builder_messages")), key=lambda m: m.get("created_at") or "")
+        messages = sorted((doc["data"] for doc in store.list_docs(chat, "builder_messages")), key=lambda m: m.get("created_at") or "")
         return {"messages": messages[-200:], "running": job["running"], "agent_ready": bool(os.environ.get("CHASSIS_BUILDER_COMMAND")),
                 "waiting": [] if job["running"] else versions.pending(),
                 "dev_version": versions.head(), "prod": release.status(root)}
+
+    @app.get("/api/builder/change")
+    def change(who=Depends(admin)):
+        """The whole waiting change, line by line, for review before Keep."""
+        if job["running"] or not versions.pending():
+            return {"files": [], "diff": ""}
+        text = versions.diff()
+        return {"files": versions.pending(), "diff": text[:400000], "cut": len(text) > 400000}
 
     @app.post("/api/builder/prompt")
     async def prompt(request: Request, who=Depends(admin)):

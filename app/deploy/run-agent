@@ -1,0 +1,11 @@
+#!/bin/sh
+# Starts the coding agent. Install as /srv/chassis/bin/run-agent, owner root, mode 755.
+# The builder calls it as:  sudo -n -u chassis-agent /srv/chassis/bin/run-agent "<what you asked for>"
+# so the agent runs as chassis-agent, in the dev code folder, with its own key and its own time limit.
+# The claude line below is an EXAMPLE and has not been run. Check the agent's current flags.
+set -eu
+umask 002                                   # the builder must be able to keep or discard what the agent writes
+cd /srv/chassis/dev/code
+. /etc/chassis/agent.env                    # ANTHROPIC_API_KEY for the agent only (owner chassis-agent, mode 600)
+export ANTHROPIC_API_KEY HOME=/var/lib/chassis-agent
+exec timeout -k 10 "${CHASSIS_AGENT_SECONDS:-900}" claude -p --permission-mode acceptEdits "$@"

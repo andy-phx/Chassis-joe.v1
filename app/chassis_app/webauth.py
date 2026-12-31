@@ -107,6 +107,8 @@ def install(app, connection, web_dir, *, extra_session=None):
     def person(who=Depends(signed_in_person)):
         if os.environ.get("CHASSIS_REQUIRE_TWO_STEP") == "1" and not who["two_step"]:
             raise ApiError(403, "two_step_required", "Set up two-step login to continue.")
+        if who["two_step"] and not who.get("strong_session"):
+            raise ApiError(401, "auth", "Sign in again with your code.")  # a session from before two-step was switched on
         return who
 
     def admin(who=Depends(person)):
@@ -148,6 +150,9 @@ def install(app, connection, web_dir, *, extra_session=None):
 
     @app.post("/api/logout")
     def logout(request: Request):
+        found = auth.from_session(connection, request.cookies.get(COOKIE))
+        if found is not None and not secrets.compare_digest(request.headers.get("x-chassis-csrf", ""), found[1]):
+            raise ApiError(403, "csrf", "This request did not come from the Chassis page.")
         auth.logout(connection, request.cookies.get(COOKIE))
         response = JSONResponse({"ok": True})
         response.delete_cookie(COOKIE, path="/")

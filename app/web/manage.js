@@ -61,7 +61,9 @@
               state.account.two_step = true;
               box.replaceChildren(h('p', { class: 'ok', text: 'Two-step login is on.' }),
                 h('p', { text: 'Recovery codes. Each works once if you lose your phone. Save them now; they are not shown again.' }),
-                h('pre', { class: 'mono', id: 'recovery-codes', text: result.recovery_codes.join('\n') }));
+                h('pre', { class: 'mono', id: 'recovery-codes', text: result.recovery_codes.join('\n') }),
+                h('p', { class: 'muted', text: 'Turning this on signed you out everywhere, including here. Save the codes above first, then sign in again with your password and a code from the app.' }),
+                h('p', {}, h('a', { href: '/login?next=/manage', text: 'Sign in again' })));
             }); } } }, 'Turn on')));
       }); } } }, 'Set up two-step login'));
     }

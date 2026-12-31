@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 import logging
+import os
 import re
 import secrets
 import struct
@@ -18,7 +19,7 @@ SESSION_DAYS = 14
 MAX_FAILED = 8
 LOCK_MINUTES = 15
 ROLES = {"admin", "editor", "agent"}
-SCRYPT = {"n": 2 ** 14, "r": 8, "p": 1, "dklen": 32}
+SCRYPT_N = 2 ** 16   # work factor for new password hashes; older hashes keep working
 
 
 class AuthError(Exception):
@@ -27,18 +28,22 @@ class AuthError(Exception):
         self.status = status
 
 
+def _scrypt(password, salt, n):
+    return hashlib.scrypt(password.encode(), salt=salt, n=n, r=8, p=1, dklen=32, maxmem=256 * 1024 * 1024)
+
+
 def _hash_password(password, salt=None):
+    n = int(os.environ.get("CHASSIS_SCRYPT_N", SCRYPT_N))
     salt = salt or secrets.token_bytes(16)
-    digest = hashlib.scrypt(password.encode(), salt=salt, **SCRYPT)
-    return "scrypt$" + base64.b64encode(salt).decode() + "$" + base64.b64encode(digest).decode()
+    return f"scrypt${n}$" + base64.b64encode(salt).decode() + "$" + base64.b64encode(_scrypt(password, salt, n)).decode()
 
 
 def _check_password(password, stored):
     try:
-        _, salt, digest = stored.split("$")
-        expected = hashlib.scrypt(password.encode(), salt=base64.b64decode(salt), **SCRYPT)
-        return hmac.compare_digest(expected, base64.b64decode(digest))
-    except (ValueError, AttributeError, TypeError):
+        parts = stored.split("$")
+        n, salt, digest = (2 ** 14, parts[1], parts[2]) if len(parts) == 3 else (int(parts[1]), parts[2], parts[3])
+        return hmac.compare_digest(_scrypt(password, base64.b64decode(salt), n), base64.b64decode(digest))
+    except (ValueError, AttributeError, TypeError, IndexError):
         return False
 
 
@@ -190,11 +195,11 @@ def two_step_confirm(connection, account_id, code):
     step = _totp_step(row["totp_secret"], code)
     if step is None:
         raise AuthError("That code is not right. Check the time on your phone and try the newest code.", 400)
-    codes = [secrets.token_hex(5) for _ in range(8)]
+    codes = ["-".join(secrets.token_hex(10)[i:i + 5] for i in range(0, 20, 5)) for _ in range(8)]
     with write(connection):
         connection.execute("UPDATE accounts SET totp_enabled = 1, totp_last_step = ?, recovery_hashes = ?, updated_at = ? WHERE id = ?",
-                           (step, json.dumps([_hash_token(c) for c in codes]), now(), account_id))
-        _end_logins(connection, account_id, sessions=False)
+                           (step, json.dumps([_hash_token(c.replace("-", "")) for c in codes]), now(), account_id))
+        _end_logins(connection, account_id)  # every open session got in on a password alone; all must sign in again with a code
     return codes
 
 
@@ -207,12 +212,12 @@ def two_step_off(connection, account_id):
         raise AuthError("No person with that id.", 404)
 
 
-def _open_session(connection, account_id):
+def _open_session(connection, account_id, *, strong=False):
     token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(24)
     with write(connection):
         connection.execute("DELETE FROM sessions WHERE expires_at < ?", (now(),))
-        connection.execute("INSERT INTO sessions (token_hash, account_id, csrf, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
-                           (_hash_token(token), account_id, csrf, now(), _later(SESSION_DAYS * 24 * 60)))
+        connection.execute("INSERT INTO sessions (token_hash, account_id, csrf, created_at, expires_at, strong) VALUES (?, ?, ?, ?, ?, ?)",
+                           (_hash_token(token), account_id, csrf, now(), _later(SESSION_DAYS * 24 * 60), 1 if strong else 0))
     return token, csrf
 
 
@@ -222,7 +227,7 @@ def verify_two_step(connection, ticket, code):
     Everything happens inside one write, so two requests cannot both use the same ticket,
     and a code that has been used once is not accepted again.
     """
-    code = re.sub(r"\s+", "", str(code or "")).lower()
+    code = re.sub(r"[\s-]+", "", str(code or "")).lower()
     problem = None
     with write(connection):
         row = connection.execute(
@@ -252,7 +257,7 @@ def verify_two_step(connection, ticket, code):
     if problem:
         log.warning("two-step sign-in failed")
         raise AuthError(problem)
-    token, csrf = _open_session(connection, row["account_id"])
+    token, csrf = _open_session(connection, row["account_id"], strong=True)
     account = connection.execute("SELECT * FROM accounts WHERE id = ?", (row["account_id"],)).fetchone()
     return token, csrf, public_account(account)
 
@@ -289,15 +294,17 @@ def login(connection, email, password):
         raise AuthError("Too many tries. Wait 15 minutes, or ask an admin to reset your password.", 429)
     if not row["active"] or not _check_password(password or "", row["password_hash"]):
         with write(connection):
-            failed = row["failed_logins"] + 1
-            locked = None
-            if failed >= MAX_FAILED:
-                locked = (datetime.now(timezone.utc) + timedelta(minutes=LOCK_MINUTES)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-                failed = 0
-            connection.execute("UPDATE accounts SET failed_logins = ?, locked_until = ? WHERE id = ?", (failed, locked, row["id"]))
+            connection.execute("UPDATE accounts SET failed_logins = failed_logins + 1 WHERE id = ?", (row["id"],))
+            failed = connection.execute("SELECT failed_logins FROM accounts WHERE id = ?", (row["id"],)).fetchone()[0]
+            locked = failed >= MAX_FAILED
+            if locked:
+                connection.execute("UPDATE accounts SET failed_logins = 0, locked_until = ? WHERE id = ?", (_later(LOCK_MINUTES), row["id"]))
         log.warning("failed sign-in for account %s%s", row["id"], " (now locked)" if locked else "")
         raise AuthError("That email or password is not right.")
     with write(connection):
+        fresh = connection.execute("SELECT locked_until FROM accounts WHERE id = ?", (row["id"],)).fetchone()
+        if fresh["locked_until"] and fresh["locked_until"] > now():  # locked by a guess that landed a moment ago
+            raise AuthError("Too many tries. Wait 15 minutes, or ask an admin to reset your password.", 429)
         connection.execute("UPDATE accounts SET failed_logins = 0, locked_until = NULL WHERE id = ?", (row["id"],))
     if row["totp_enabled"]:
         ticket = secrets.token_urlsafe(32)
@@ -316,12 +323,15 @@ def logout(connection, token):
 
 
 def from_session(connection, token):
+    """The signed-in account, its page token, and whether this session passed the second step."""
     if not token:
         return None
     row = connection.execute(
-        "SELECT a.*, s.csrf AS csrf FROM sessions s JOIN accounts a ON a.id = s.account_id "
+        "SELECT a.*, s.csrf AS csrf, s.strong AS strong, s.created_at AS signed_in_at FROM sessions s JOIN accounts a ON a.id = s.account_id "
         "WHERE s.token_hash = ? AND s.expires_at > ? AND a.active = 1", (_hash_token(token), now())).fetchone()
-    return None if row is None else (public_account(row), row["csrf"])
+    if row is None:
+        return None
+    return public_account(row) | {"strong_session": bool(row["strong"]), "signed_in_at": row["signed_in_at"]}, row["csrf"]
 
 
 def from_agent_key(connection, token):

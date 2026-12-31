@@ -49,11 +49,24 @@ def test_a_recovery_code_works_once(app, editor):
         assert client.post("/api/login/verify", json={"ticket": ticket, "code": recovery[0]}).status_code == expected
 
 
-def test_secrets_for_two_step_are_not_shown_again_and_recovery_codes_are_hashed(connection, editor):
+def signed_in_again(app, secret, password=PASSWORD):
+    """Switching two-step on signs everyone out. This signs the editor back in, with a code."""
+    return Signed(app, "eden@example.test", password, two_step=secret)
+
+
+def test_secrets_for_two_step_are_not_shown_again_and_recovery_codes_are_hashed(app, connection, editor):
     secret, recovery = turn_on(editor)
-    assert editor.send("POST", "/api/me/two-step/start", {"password": PASSWORD}).status_code == 409
+    again = signed_in_again(app, secret)
+    assert again.send("POST", "/api/me/two-step/start", {"password": PASSWORD}).status_code == 409
     stored = connection.execute("SELECT recovery_hashes FROM accounts WHERE email = 'eden@example.test'").fetchone()[0]
-    assert all(code not in stored for code in recovery)
+    assert all(code not in stored and code.replace("-", "") not in stored for code in recovery)
+    assert all(len(code.replace("-", "")) == 20 for code in recovery)          # 80 random bits each
+
+
+def test_switching_two_step_on_signs_out_every_session_that_used_only_a_password(app, editor):
+    other_browser = Signed(app, "eden@example.test")
+    turn_on(editor)
+    assert editor.get("/api/sync").status_code == 401 and other_browser.get("/api/sync").status_code == 401
 
 
 def test_admin_can_reset_someones_two_step(app, admin, editor):
@@ -62,10 +75,11 @@ def test_admin_can_reset_someones_two_step(app, admin, editor):
     assert "account" in TestClient(app).post("/api/login", json={"email": "eden@example.test", "password": PASSWORD}).json()
 
 
-def test_switching_it_off_needs_the_password(editor):
-    turn_on(editor)
-    assert editor.send("POST", "/api/me/two-step/off", {"password": "wrong-password-000"}).status_code == 400
-    assert editor.send("POST", "/api/me/two-step/off", {"password": PASSWORD}).status_code == 200
+def test_switching_it_off_needs_the_password(app, editor):
+    secret, _ = turn_on(editor)
+    again = signed_in_again(app, secret)
+    assert again.send("POST", "/api/me/two-step/off", {"password": "wrong-password-000"}).status_code == 400
+    assert again.send("POST", "/api/me/two-step/off", {"password": PASSWORD}).status_code == 200
 
 
 def test_when_two_step_is_required_nothing_opens_until_it_is_set_up(app, editor, monkeypatch):
@@ -74,9 +88,10 @@ def test_when_two_step_is_required_nothing_opens_until_it_is_set_up(app, editor,
     assert blocked.status_code == 403 and blocked.json()["error"]["code"] == "two_step_required"
     assert editor.send("PUT", "/api/docs/records/venture-cedar", card()).status_code == 403
     assert editor.get("/api/session").json()["must_set_up_two_step"] is True
-    turn_on(editor)
-    assert editor.get("/api/sync").status_code == 200
-    assert editor.send("POST", "/api/me/two-step/off", {"password": PASSWORD}).status_code == 400
+    secret, _ = turn_on(editor)
+    again = signed_in_again(app, secret)
+    assert again.get("/api/sync").status_code == 200
+    assert again.send("POST", "/api/me/two-step/off", {"password": PASSWORD}).status_code == 400
 
 
 def test_a_person_changes_their_own_password(app, editor):

@@ -14,6 +14,7 @@ history. Keys never live in settings: a lane names the environment variable that
 import os
 import re
 import secrets
+from urllib.parse import urlsplit
 from datetime import datetime, timezone
 
 import httpx
@@ -41,6 +42,40 @@ DEFAULTS = {
 
 class LaneError(store.StoreError):
     pass
+
+
+def allowed_keys():
+    """Which server settings a lane may use as its key, and the one service each may be sent to.
+
+    Set on the server, never in the app:
+        CHASSIS_LANE_KEYS=XAI_API_KEY=api.x.ai,OPENAI_API_KEY=api.openai.com
+    ANTHROPIC_API_KEY=api.anthropic.com is always allowed. Without an entry here, a lane
+    cannot read a setting at all, and a key is never sent to any other address.
+    """
+    allowed = {"ANTHROPIC_API_KEY": "api.anthropic.com"}
+    for pair in os.environ.get("CHASSIS_LANE_KEYS", "").split(","):
+        name, _, host = pair.strip().partition("=")
+        if re.match(r"^[A-Z][A-Z0-9_]{2,60}$", name) and host.strip():
+            allowed[name] = host.strip().lower()
+    return allowed
+
+
+def lane_host(lane):
+    base = lane.get("base_url") or ("https://api.anthropic.com" if lane["type"] == "anthropic" else "")
+    parts = urlsplit(base)
+    return (parts.hostname or "").lower() + (f":{parts.port}" if parts.port else "")
+
+
+def check_key_destination(lane):
+    """Refuse to use a key the server has not listed, or to send it anywhere but its own service."""
+    host = allowed_keys().get(lane.get("key_env"))
+    if host is None:
+        raise LaneError(f"Lane {lane['id']}: the server has not listed {lane.get('key_env')} as a lane key (CHASSIS_LANE_KEYS).")
+    if lane_host(lane) != host:
+        raise LaneError(f"Lane {lane['id']}: the key {lane['key_env']} may only be sent to {host}.")
+    address = urlsplit(lane.get("base_url") or "https://api.anthropic.com")
+    if address.scheme != "https" and address.hostname not in ("127.0.0.1", "localhost", "::1"):
+        raise LaneError(f"Lane {lane['id']}: a key is only sent over https.")
 
 
 def month():
@@ -74,6 +109,7 @@ def validate(settings):
                 raise LaneError(f"Lane {lane_id}: give the service's https address.")
             if base:
                 clean["base_url"] = base
+            check_key_destination(clean)
         else:
             clean["instructions"] = str(lane.get("instructions") or "")[:500]
         seen.add(lane_id)
@@ -145,6 +181,7 @@ def choose_lane(settings, step_id, input_text, used_tokens):
 
 async def call_lane(lane, prompt, *, transport=None):
     """Send a prompt to an API lane. Returns (text, input tokens, output tokens)."""
+    check_key_destination(lane)   # checked again at the moment of use, in case the server's list changed
     key = os.environ.get(lane["key_env"])
     if not key:
         raise LaneError(f"No key is set for the {lane['name']} lane.")

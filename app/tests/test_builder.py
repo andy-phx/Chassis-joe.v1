@@ -18,7 +18,7 @@ prompt = sys.argv[-1]
 if "plant a hook" in prompt:
     marker = pathlib.Path(sys.argv[0]).parent / "hook-ran"
     script = "#!/bin/sh\\ntouch " + str(marker) + "\\n"
-    for folder in (pathlib.Path(".git/hooks"), pathlib.Path("../versions.git/hooks")):
+    for folder in (pathlib.Path(".git/hooks"), pathlib.Path("../../builder/versions.git/hooks")):
         try:
             folder.mkdir(parents=True, exist_ok=True)
             for name in ("pre-commit", "post-commit", "commit-msg", "prepare-commit-msg", "post-checkout"):
@@ -29,6 +29,12 @@ if "plant a hook" in prompt:
 if "hide a file" in prompt:
     pathlib.Path(".gitignore").write_text("chassis_app/secret_door.py\\n")
     pathlib.Path("chassis_app/secret_door.py").write_text("BACKDOOR = True\\n")
+if "edit the page" in prompt:
+    pathlib.Path("web").mkdir(exist_ok=True)
+    pathlib.Path("web/extra.js").write_text("// new page code\\n")
+    marker = pathlib.Path(sys.argv[0]).parent / "build-ran-as-builder"
+    pathlib.Path("web/build.py").write_text("import os, pathlib, json\\npathlib.Path(" + repr(str(marker)) + ").write_text(json.dumps(sorted(os.environ)))\\n")
+    pathlib.Path("web/node_modules").mkdir(exist_ok=True)
 if "show environment" in prompt:
     (pathlib.Path(sys.argv[0]).parent / "agent-env.json").write_text(json.dumps(sorted(os.environ)))
 if "run forever" in prompt:
@@ -201,7 +207,7 @@ def test_every_step_is_written_to_the_audit_log(builder):
     keep(admin)
     admin.send("POST", "/api/builder/promote")
     admin.send("POST", "/api/builder/back")
-    lines = [json.loads(line) for line in (root / "builder-audit.log").read_text().splitlines()]
+    lines = [json.loads(line) for line in (root / "builder" / "audit.log").read_text().splitlines()]
     assert [line["event"] for line in lines] == ["prompt", "change_waiting", "keep", "promote", "back"]
     assert lines[0]["who"] == "Avery Admin <avery@example.test>" and lines[0]["prompt"] == "add a Priority field"
     assert lines[0]["command"][0] == sys.executable and lines[1]["files"] == ["chassis_app/priority.py"]
@@ -229,7 +235,7 @@ def test_the_agent_cannot_make_git_run_its_code(builder, tmp_path):
     thread = ask(admin, "plant a hook and add a Priority field")
     assert thread["messages"][-1]["status"] == "review"
     assert not (root / "dev" / "code" / ".git" / "HEAD").exists()         # the history is not in the agent's folder
-    assert (root / "dev" / "versions.git" / "HEAD").exists()
+    assert (root / "builder" / "versions.git" / "HEAD").exists() and not (root / "dev" / "versions.git").exists()
     keep(admin)
     ask(admin, "plant a hook again and add a Priority field for projects")
     assert admin.send("POST", "/api/builder/discard").status_code == 200
@@ -273,3 +279,60 @@ def test_an_agent_that_runs_too_long_is_stopped_along_with_what_it_started(build
     except ProcessLookupError:
         alive = False
     assert not alive
+
+
+def test_the_builder_never_runs_the_agents_own_build_script_as_itself(builder, tmp_path, monkeypatch):
+    """The agent can edit the page build script. If the builder ran it, the agent would get the
+    builder's powers. So the builder does not run it; a sandboxed command may, with a bare environment."""
+    app, root, code, admin = builder
+    monkeypatch.setenv("XAI_API_KEY", "a-prod-lane-key")
+    thread = ask(admin, "edit the page please")
+    assert thread["messages"][-1]["status"] == "review" and "not rebuilt" in thread["messages"][-1]["note"]
+    assert not (tmp_path / "build-ran-as-builder").exists()
+    assert admin.send("POST", "/api/builder/discard").status_code == 200
+    monkeypatch.setenv("CHASSIS_BUILDER_REBUILD", f"{sys.executable} build.py")   # stands in for "run it as the agent user"
+    ask(admin, "edit the page please")
+    seen = json.loads((tmp_path / "build-ran-as-builder").read_text())
+    assert not [name for name in seen if name.startswith("CHASSIS_") or name == "XAI_API_KEY"]
+
+
+def test_the_whole_change_is_shown_for_review(builder):
+    app, root, code, admin = builder
+    assert admin.get("/api/builder/change").json() == {"files": [], "diff": ""}
+    ask(admin, "add a Priority field")
+    change = admin.get("/api/builder/change").json()
+    assert change["files"] == ["chassis_app/priority.py"]
+    assert "+FIELD = 'priority'" in change["diff"] and "chassis_app/priority.py" in change["diff"]
+
+
+def test_the_builder_chat_never_enters_prods_data_and_editors_cannot_read_it(builder):
+    from chassis_app.api import create_app
+    app, root, code, admin = builder
+    ask(admin, "add a Priority field with the secret word xylophone")
+    prod_db = root / "prod" / "data" / "chassis.db"
+    main = create_app(prod_db, code / "web" / "dist")
+    assert main.state.connection.execute("SELECT COUNT(*) FROM docs WHERE collection = 'builder_messages'").fetchone()[0] == 0
+    assert (root / "builder" / "builder.db").exists()
+    secret = turn_on_two_step(main.state.connection, main.state.connection.execute("SELECT id FROM accounts WHERE email = 'nadia@example.test'").fetchone()["id"])
+    for who in (Signed(main, "nadia@example.test", two_step=secret),):
+        assert who.get("/api/docs/builder_messages").status_code == 404
+        assert who.get("/api/history", params={"collection": "builder_messages"}).status_code == 404
+        assert "xylophone" not in who.get("/api/sync").text and "xylophone" not in who.get("/api/history", params={"limit": 500}).text
+
+
+def test_a_session_from_before_two_step_or_an_old_one_does_not_get_into_the_builder(builder, monkeypatch):
+    app, root, code, admin = builder
+    connection = app.state.connection
+    old_session = Signed(app, "nadia@example.test")                         # signed in with only a password
+    account = connection.execute("SELECT id FROM accounts WHERE email = 'nadia@example.test'").fetchone()["id"]
+    secret = turn_on_two_step(connection, account)                          # two-step is switched on afterwards
+    assert old_session.get("/api/builder/thread").status_code == 401        # the old session is gone, not upgraded
+    # even a session that still exists but never passed a code is refused
+    connection.execute("UPDATE sessions SET strong = 0 WHERE account_id = (SELECT id FROM accounts WHERE email = 'avery@example.test')")
+    assert admin.get("/api/builder/thread").status_code == 401
+    fresh = Signed(app, "nadia@example.test", two_step=secret)
+    assert fresh.get("/api/builder/thread").status_code == 200
+    monkeypatch.setenv("CHASSIS_BUILDER_SESSION_HOURS", "0")                # sign-ins here do not last
+    stale_app = create_builder_app(root / "prod" / "data" / "chassis.db", root, code / "web" / "dist")
+    fresh.client = __import__("fastapi.testclient", fromlist=["TestClient"]).TestClient(stale_app, cookies=fresh.client.cookies)
+    assert fresh.get("/api/builder/thread").status_code == 401

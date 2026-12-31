@@ -1,0 +1,4 @@
+# Install as /etc/sudoers.d/chassis (mode 440). Check it with: visudo -cf /etc/sudoers.d/chassis
+# The chassis user may do exactly these four things with more power than its own, and nothing else.
+chassis ALL=(root) NOPASSWD: /usr/bin/systemctl restart chassis@prod, /usr/bin/systemctl restart chassis-dev
+chassis ALL=(chassis-agent) NOPASSWD: /srv/chassis/bin/run-agent, /srv/chassis/bin/rebuild-page

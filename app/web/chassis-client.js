@@ -7,8 +7,9 @@
 (function () {
   'use strict';
   var POLL_MS = 1500;
-  var state = { csrf: '', account: null, canWrite: false, ai: false, seq: 0, loaded: false, online: true };
+  var state = { csrf: '', account: null, canWrite: false, ai: false, seq: 0, loaded: false, online: true, paused: false };
   var collections = new Map();
+  var versions = new Map();   // collection/id -> the version this browser last saw
   var listeners = [];
   var clone = function (value) { return value == null ? value : JSON.parse(JSON.stringify(value)); };
 
@@ -54,21 +55,26 @@
     });
   }
 
-  function apply(changes) {
+  /* fromServerFeed: only the sync feed may move this browser's place in the feed forward. The
+     reply to our own save must not, or a change someone else made just before it would be
+     skipped and never shown. */
+  function apply(changes, fromServerFeed) {
     var touched = new Set();
     changes.forEach(function (change) {
       var gone = change.deleted || (change.collection === 'records' && change.archived);
       if (gone) bucket(change.collection).delete(change.id); else bucket(change.collection).set(change.id, change.data);
+      if (change.deleted) versions.delete(change.collection + '/' + change.id); else versions.set(change.collection + '/' + change.id, change.version);
       touched.add(change.collection);
-      if (change.seq > state.seq) state.seq = change.seq;
+      if (fromServerFeed && change.seq > state.seq) state.seq = change.seq;
     });
     return touched;
   }
 
   async function pull() {
+    if (state.paused) return;
     try {
       var result = await api('GET', '/api/sync?since=' + state.seq);
-      var touched = apply(result.changes);
+      var touched = apply(result.changes, true);
       if (result.seq > state.seq) state.seq = result.seq;
       var first = !state.loaded, back = !state.online;
       state.loaded = true; state.online = true;
@@ -88,7 +94,8 @@
     return function () { var at = listeners.indexOf(listener); if (at >= 0) listeners.splice(at, 1); };
   }
 
-  function saved(result) { notify(apply([result])); return result; }
+  function saved(result) { notify(apply([result], false)); return result; }
+  function seen(name, id) { var v = versions.get(name + '/' + id); return typeof v === 'number' ? v : undefined; }
 
   var db = {
     collection: function (name) {
@@ -103,10 +110,22 @@
       return {
         onSnapshot: function (next, error) { return subscribe(name, id, next, error); },
         get: async function () { return docSnapshot(name, id); },
-        set: async function (data) { saved(await api('PUT', url, { data: data })); },
-        update: async function (changes) { saved(await api('PATCH', url, { changes: changes })); },
+        /* Cards carry the version this browser last saw, so the server can refuse a change
+           that would overwrite someone else's. The canvas's own version number, when it sends
+           one, is checked by the server as well. */
+        set: async function (data) {
+          var body = { data: data };
+          if (name === 'records' && seen(name, id) !== undefined && typeof (data || {}).version !== 'number') body.expected_version = seen(name, id);
+          saved(await api('PUT', url, body));
+        },
+        update: async function (changes) {
+          var body = { changes: changes };
+          if (name === 'records' && seen(name, id) !== undefined && typeof (changes || {}).version !== 'number') body.expected_version = seen(name, id);
+          saved(await api('PATCH', url, body));
+        },
         delete: async function () {
-          try { saved(await api('DELETE', url)); }
+          var query = name === 'records' && seen(name, id) !== undefined ? '?expected_version=' + seen(name, id) : '';
+          try { saved(await api('DELETE', url + query)); }
           catch (error) { if (error.status !== 404) throw error; }
         }
       };
@@ -215,5 +234,5 @@
       return null;
     }
   };
-  window.chassisClient = { state: state, api: api };
+  window.chassisClient = { state: state, api: api, pull: pull };
 })();

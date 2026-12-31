@@ -89,7 +89,7 @@ def main():
 
     engine = HTTPServer(("127.0.0.1", ENGINE_PORT), Engine)
     threading.Thread(target=engine.serve_forever, daemon=True).start()
-    env = dict(os.environ, CHASSIS_DB=str(db_file), CHASSIS_INSECURE_COOKIE="1", PYTHONPATH=str(APP), CHEAP_LANE_KEY="cheap-key-for-the-check",
+    env = dict(os.environ, CHASSIS_DB=str(db_file), CHASSIS_INSECURE_COOKIE="1", PYTHONPATH=str(APP), CHEAP_LANE_KEY="cheap-key-for-the-check", CHASSIS_LANE_KEYS=f"CHEAP_LANE_KEY=127.0.0.1:{ENGINE_PORT}",
                NO_PROXY="127.0.0.1,localhost", no_proxy="127.0.0.1,localhost")
     env.pop("ANTHROPIC_API_KEY", None)
     server = subprocess.Popen([sys.executable, "-m", "chassis_app.cli", "serve", "--port", str(PORT)], cwd=APP, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

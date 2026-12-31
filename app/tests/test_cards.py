@@ -57,7 +57,7 @@ def test_canvas_style_version_claim_is_checked(admin, editor):
 
 def test_history_records_who_changed_what(admin, editor):
     put(admin, "venture-cedar")
-    editor.send("PATCH", "/api/docs/records/venture-cedar", {"changes": {"next_step": "Sign lease"}})
+    editor.send("PATCH", "/api/docs/records/venture-cedar", {"changes": {"next_step": "Sign lease"}, "expected_version": 1})
     entries = admin.get("/api/history", params={"collection": "records", "id": "venture-cedar"}).json()["entries"]
     assert [entry["op"] for entry in entries] == ["update", "create"]
     assert entries[0]["actor"]["name"] == "Eden Editor" and entries[1]["actor"]["name"] == "Avery Admin"
@@ -67,7 +67,7 @@ def test_history_records_who_changed_what(admin, editor):
 
 def test_undo_puts_a_card_back(admin):
     put(admin, "venture-cedar")
-    changed = admin.send("PATCH", "/api/docs/records/venture-cedar", {"changes": {"title": "Wrong name"}}).json()
+    changed = admin.send("PATCH", "/api/docs/records/venture-cedar", {"changes": {"title": "Wrong name"}, "expected_version": 1}).json()
     undone = admin.send("POST", "/api/undo", {"seq": changed["seq"]})
     assert undone.status_code == 200, undone.text
     assert undone.json()["data"]["title"] == "Cedar Rentals"
@@ -76,14 +76,14 @@ def test_undo_puts_a_card_back(admin):
 
 def test_undo_refuses_when_a_newer_change_exists(admin):
     put(admin, "venture-cedar")
-    first = admin.send("PATCH", "/api/docs/records/venture-cedar", {"changes": {"title": "One"}}).json()
-    admin.send("PATCH", "/api/docs/records/venture-cedar", {"changes": {"title": "Two"}})
+    first = admin.send("PATCH", "/api/docs/records/venture-cedar", {"changes": {"title": "One"}, "expected_version": 1}).json()
+    admin.send("PATCH", "/api/docs/records/venture-cedar", {"changes": {"title": "Two"}, "expected_version": 2})
     assert admin.send("POST", "/api/undo", {"seq": first["seq"]}).status_code == 409
 
 
 def test_undo_of_a_delete_brings_the_card_back(admin):
     put(admin, "venture-cedar")
-    gone = admin.send("DELETE", "/api/docs/records/venture-cedar").json()
+    gone = admin.send("DELETE", "/api/docs/records/venture-cedar?expected_version=1").json()
     assert admin.get("/api/docs/records/venture-cedar").status_code == 404
     assert admin.send("POST", "/api/undo", {"seq": gone["seq"]}).status_code == 200
     assert admin.get("/api/docs/records/venture-cedar").json()["data"]["title"] == "Cedar Rentals"
@@ -91,7 +91,7 @@ def test_undo_of_a_delete_brings_the_card_back(admin):
 
 def test_delete_removes_from_board_but_history_keeps_it(admin):
     put(admin, "venture-cedar")
-    assert admin.send("DELETE", "/api/docs/records/venture-cedar").status_code == 200
+    assert admin.send("DELETE", "/api/docs/records/venture-cedar?expected_version=1").status_code == 200
     assert admin.get("/api/docs/records").json()["docs"] == []
     entries = admin.get("/api/history", params={"id": "venture-cedar"}).json()["entries"]
     assert entries[0]["op"] == "delete" and entries[0]["before"]["title"] == "Cedar Rentals"
@@ -122,7 +122,7 @@ def test_sync_returns_only_what_changed(admin, editor):
     assert first["full"] and any(doc["id"] == "venture-cedar" for doc in first["changes"])
     assert editor.get("/api/sync", params={"since": first["seq"]}).json()["changes"] == []
     admin.send("PUT", "/api/docs/comments/c1", {"data": {"card_id": "venture-cedar", "author": "x", "text": "hello"}})
-    admin.send("DELETE", "/api/docs/records/venture-cedar")
+    admin.send("DELETE", "/api/docs/records/venture-cedar?expected_version=1")
     later = editor.get("/api/sync", params={"since": first["seq"]}).json()
     assert {(doc["collection"], doc["id"], doc["deleted"]) for doc in later["changes"]} == {("comments", "c1", False), ("records", "venture-cedar", True)}
 
@@ -134,3 +134,71 @@ def test_other_collections_store_what_the_canvas_sends(editor):
     assert editor.send("PUT", "/api/docs/board_items/n1", {"data": {"kind": "note", "text": "hi", "x": 0, "y": 0, "version": 1}}).status_code == 200
     assert editor.send("PATCH", "/api/docs/board_items/n1", {"changes": {"text": "hey", "version": 2}}).status_code == 200
     assert editor.send("PUT", "/api/docs/nonsense/x", {"data": {}}).status_code == 404
+
+
+def test_a_card_cannot_be_changed_or_deleted_without_saying_which_version_it_started_from(admin, editor):
+    """Without this, a save with no version would quietly overwrite someone else's newer one."""
+    put(admin, "venture-cedar")
+    assert editor.send("PATCH", "/api/docs/records/venture-cedar", {"changes": {"title": "Blind edit"}}).status_code == 428
+    assert editor.send("PUT", "/api/docs/records/venture-cedar", {"data": {"type": "venture", "title": "Blind replace"}}).status_code == 428
+    assert editor.send("DELETE", "/api/docs/records/venture-cedar").status_code == 428
+    assert editor.send("DELETE", "/api/docs/records/venture-cedar?expected_version=7").status_code == 409
+    assert admin.get("/api/docs/records/venture-cedar").json()["data"]["title"] == "Cedar Rentals"
+    assert editor.send("DELETE", "/api/docs/records/venture-cedar?expected_version=1").status_code == 200
+
+
+def test_restricted_cards_reach_admins_only(app, admin, editor):
+    from fastapi.testclient import TestClient
+    put(admin, "venture-cedar")
+    put(admin, "venture-private", title="Private deal", sensitivity="restricted")
+    assert sorted(d["id"] for d in admin.get("/api/docs/records").json()["docs"]) == ["venture-cedar", "venture-private"]
+    assert [d["id"] for d in editor.get("/api/docs/records").json()["docs"]] == ["venture-cedar"]
+    assert editor.get("/api/docs/records/venture-private").status_code == 404
+    assert "Private deal" not in editor.get("/api/sync").text and "Private deal" not in editor.get("/api/history").text
+    assert editor.get("/api/search", params={"q": "private"}).json()["hits"] == []
+    assert editor.send("PATCH", "/api/docs/records/venture-private", {"changes": {"title": "x"}, "expected_version": 1}).status_code == 404
+    assert editor.send("POST", "/api/cards/venture-private/archive").status_code == 404
+    key = admin.send("POST", "/api/admin/agents", {"name": "Hermes"}).json()["key"]
+    hermes = TestClient(app, headers={"Authorization": f"Bearer {key}"})
+    assert [c["id"] for c in hermes.get("/api/agent/cards").json()["cards"]] == ["venture-cedar"]
+    assert hermes.get("/api/agent/cards/venture-private").status_code == 404
+    assert hermes.post("/api/agent/notes", json={"card_id": "venture-private", "text": "x"}).status_code == 404
+    # a card that becomes restricted disappears from an editor's screen on the next sync
+    seq = editor.get("/api/sync").json()["seq"]
+    admin.send("PATCH", "/api/docs/records/venture-cedar", {"changes": {"sensitivity": "restricted"}, "expected_version": 1})
+    change = editor.get("/api/sync", params={"since": seq}).json()["changes"]
+    assert [(c["id"], c["deleted"], c["data"]) for c in change] == [("venture-cedar", True, None)]
+
+
+def test_undo_follows_the_same_rules_as_any_other_change(app, admin, editor):
+    from chassis_app import lanes
+    saved = admin.send("PUT", "/api/lanes", {"settings": lanes.DEFAULTS})
+    assert saved.status_code == 200, saved.text
+    seq = admin.get("/api/history", params={"collection": "settings"}).json()["entries"][0]["seq"]
+    assert editor.send("POST", "/api/undo", {"seq": seq}).status_code == 403          # an admin-only setting
+    renamed = admin.send("PATCH", f"/api/docs/users/{admin.account['person_id']}", {"changes": {"name": "Avery A."}}).json()
+    assert editor.send("POST", "/api/undo", {"seq": renamed["seq"]}).status_code == 403   # someone else's People entry
+    admin.send("PUT", "/api/docs/comments/c-admin", {"data": {"card_id": "x", "text": "Admin's note"}})
+    comment_seq = admin.get("/api/history", params={"collection": "comments"}).json()["entries"][0]["seq"]
+    assert editor.send("POST", "/api/undo", {"seq": comment_seq}).status_code == 403    # someone else's comment
+    assert admin.send("POST", "/api/undo", {"seq": seq}).status_code == 200
+    put(editor, "venture-cedar")
+    mine = editor.send("PATCH", "/api/docs/records/venture-cedar", {"changes": {"title": "Oops"}, "expected_version": 1}).json()
+    assert editor.send("POST", "/api/undo", {"seq": mine["seq"]}).status_code == 200      # an ordinary card change is fine
+
+
+def test_only_the_author_or_an_admin_changes_a_comment(app, admin, editor):
+    from fastapi.testclient import TestClient
+    put(admin, "venture-cedar")
+    admin.send("PUT", "/api/docs/comments/c-admin", {"data": {"card_id": "venture-cedar", "text": "Admin's note"}})
+    key = admin.send("POST", "/api/admin/agents", {"name": "Hermes"}).json()["key"]
+    note = TestClient(app, headers={"Authorization": f"Bearer {key}"}).post("/api/agent/notes", json={"card_id": "venture-cedar", "text": "Hermes's note"}).json()["note"]
+    for comment_id in ("c-admin", note["id"]):
+        assert editor.send("PATCH", f"/api/docs/comments/{comment_id}", {"changes": {"text": "Rewritten"}}).status_code == 403
+        assert editor.send("PUT", f"/api/docs/comments/{comment_id}", {"data": {"card_id": "venture-cedar", "text": "Rewritten"}}).status_code == 403
+        assert editor.send("DELETE", f"/api/docs/comments/{comment_id}").status_code == 403
+    assert admin.get(f"/api/docs/comments/{note['id']}").json()["data"]["text"] == "Hermes's note"
+    editor.send("PUT", "/api/docs/comments/c-mine", {"data": {"card_id": "venture-cedar", "text": "Mine"}})
+    assert editor.send("PATCH", "/api/docs/comments/c-mine", {"changes": {"text": "Mine, edited"}}).status_code == 200
+    assert editor.send("DELETE", "/api/docs/comments/c-mine").status_code == 200
+    assert admin.send("DELETE", f"/api/docs/comments/{note['id']}").status_code == 200   # an admin can tidy up

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Rebuilds the canvas page after the agent changes the web folder. Install as /srv/chassis/bin/rebuild-page,
+# owner root, mode 755. The build script is in the dev folder, where the agent can edit it, so it runs
+# as chassis-agent and never as the builder.
+set -eu
+umask 002
+cd /srv/chassis/dev/code/web
+exec timeout -k 10 300 /srv/chassis/venv/bin/python build.py

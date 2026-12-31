@@ -32,14 +32,18 @@ def read_export(path):
 def import_export(connection, path, *, allow_existing=False):
     """Load an export into an empty store and return the counts written per collection."""
     export = read_export(path)
-    if not allow_existing and connection.execute("SELECT 1 FROM docs LIMIT 1").fetchone():
-        raise ValueError("This store already has items. Import into an empty store, or pass --allow-existing.")
+    # People entries made when the first admin signed up do not count: the board itself must be empty.
+    if not allow_existing and connection.execute("SELECT 1 FROM docs WHERE collection != 'users' AND deleted = 0 LIMIT 1").fetchone():
+        raise ValueError("This store already has cards or board items. Import into an empty board, or pass --allow-existing.")
+    existing_people = {doc["id"] for doc in store.list_docs(connection, "users")}
     counts = {}
     for name in sorted(export):
         for doc_id, data in export[name]:
             data = {key: value for key, value in data.items() if key != "version"}
             if name == store.CARDS:
                 data.setdefault("type", "task")
+            if name == "users" and doc_id in existing_people:
+                continue   # never overwrite the entry of someone who already has a login
             store.put(connection, name, doc_id, data, IMPORTER, check_parent=False)
         counts[name] = len(export[name])
     problems = verify_cards(connection)
@@ -96,20 +100,49 @@ def backup(connection, folder):
     return target
 
 
-def restore(backup_file, db_file):
-    """Replace the store with a backup. Stop Chassis first."""
-    backup_file, db_file = Path(backup_file), Path(db_file)
-    source = sqlite3.connect(backup_file)
+def _check_backup(path):
+    """A backup must exist, be undamaged, and be a Chassis store. Opening it must never create it."""
+    path = Path(path)
+    if not path.is_file() or path.stat().st_size == 0:
+        raise RuntimeError(f"There is no backup file at {path}. Nothing was changed.")
+    source = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     try:
         if source.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
-            raise RuntimeError("That backup file is damaged.")
-        db_file.parent.mkdir(parents=True, exist_ok=True)
-        for leftover in (db_file, Path(str(db_file) + "-wal"), Path(str(db_file) + "-shm")):
-            leftover.unlink(missing_ok=True)
-        with sqlite3.connect(db_file) as target:
+            raise RuntimeError("That backup file is damaged. Nothing was changed.")
+        tables = {row[0] for row in source.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        if not {"docs", "history", "accounts"} <= tables:
+            raise RuntimeError("That file is not a Chassis backup. Nothing was changed.")
+    except sqlite3.DatabaseError as exc:
+        raise RuntimeError("That file is not a Chassis backup. Nothing was changed.") from exc
+    finally:
+        source.close()
+
+
+def restore(backup_file, db_file):
+    """Replace the store with a backup. Stop Chassis first.
+
+    The backup is checked before anything is touched, the new store is built beside the old
+    one, and the old one is kept as <name>.before-restore until the next restore.
+    """
+    backup_file, db_file = Path(backup_file), Path(db_file)
+    _check_backup(backup_file)
+    db_file.parent.mkdir(parents=True, exist_ok=True)
+    staged = db_file.with_name(db_file.name + ".restoring")
+    staged.unlink(missing_ok=True)
+    source = sqlite3.connect(f"file:{backup_file}?mode=ro", uri=True)
+    try:
+        with sqlite3.connect(staged) as target:
             source.backup(target)
     finally:
         source.close()
+    _check_backup(staged)
+    if db_file.exists():
+        kept = db_file.with_name(db_file.name + ".before-restore")
+        kept.unlink(missing_ok=True)
+        db_file.replace(kept)
+    for leftover in (Path(str(db_file) + "-wal"), Path(str(db_file) + "-shm")):
+        leftover.unlink(missing_ok=True)
+    staged.replace(db_file)
     connection = db.connect(db_file)
     try:
         db.init(connection)

@@ -44,8 +44,15 @@ def wait_until(check, seconds=15):
     return False
 
 
+CARDS = {"db": None}
+
+
 def serving():
-    return httpx.get(f"http://127.0.0.1:{PROD_PORT}/healthz", trust_env=False, timeout=2).json()
+    """Which version prod is serving (from its public health check) and how many cards its store holds
+    (read from the store itself; the health check no longer says anything about the data)."""
+    data = httpx.get(f"http://127.0.0.1:{PROD_PORT}/healthz", trust_env=False, timeout=2).json()
+    data["cards"] = db.connect(CARDS["db"]).execute("SELECT COUNT(*) FROM docs WHERE collection = 'records' AND deleted = 0").fetchone()[0]
+    return data
 
 
 def main():
@@ -62,6 +69,7 @@ def main():
     script.write_text(f"#!/bin/sh\nif [ -f {pid} ]; then kill $(cat {pid}) 2>/dev/null; sleep 0.3; fi\n{start}\n")
     restart = f"sh {script}"   # a fixed program with one argument; no shell reads the command line
     first = release.promote(root, restart_command=restart)
+    CARDS["db"] = root / "prod" / "data" / "chassis.db"
     connection = db.connect(root / "prod" / "data" / "chassis.db"); db.init(connection)
     account = auth.create_person(connection, name="Avery Admin", email="avery@example.test", role="admin", password=PW)
     ensure_person_card(connection, account, name="Avery Admin", email="avery@example.test", role_label="Member")
@@ -92,6 +100,8 @@ def main():
             page.click("#send")
             results["change_waits_for_review"] = wait_until(lambda: page.locator('.msg.builder[data-status="review"]').count() == 1 and page.locator("#review").is_visible())
             results["review_names_the_changed_file"] = "chassis_app/priority.py" in page.inner_text("#review-files")
+            wait_until(lambda: "priority" in page.inner_text("#review-diff"), 6)
+            results["review_shows_every_changed_line"] = "+FIELD = 'priority'" in page.inner_text("#review-diff")
             results["send_and_promote_locked_while_waiting"] = page.locator("#send").is_disabled() and page.locator("#promote").is_disabled()
             results["dev_changed"] = (code / "chassis_app" / "priority.py").exists()
             if shots:
@@ -109,8 +119,10 @@ def main():
             results["back_returns_prod"] = wait_until(lambda: serving()["release"] == first["release"] and serving()["cards"] == 3, 25)
             results["prod_no_longer_has_the_change"] = not (root / "prod" / "current" / "chassis_app" / "priority.py").exists()
             results["builder_still_up_after_both"] = httpx.get(base + "/healthz", trust_env=False).status_code == 200 and promoted != first["release"]
-            log = [json.loads(line)["event"] for line in (root / "builder-audit.log").read_text().splitlines()]
+            log = [json.loads(line)["event"] for line in (root / "builder" / "audit.log").read_text().splitlines()]
             results["audit_log"] = log == ["prompt", "change_waiting", "keep", "promote", "back"]
+            results["chat_kept_out_of_prods_store"] = (root / "builder" / "builder.db").exists() and db.connect(CARDS["db"]).execute(
+                "SELECT COUNT(*) FROM docs WHERE collection = 'builder_messages'").fetchone()[0] == 0
             page.click("#undo-dev")
             results["take_back_in_dev"] = wait_until(lambda: not (code / "chassis_app" / "priority.py").exists())
             browser.close()

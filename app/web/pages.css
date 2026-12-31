@@ -37,3 +37,4 @@ code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13p
 .msg.user{background:var(--soft)}
 .msg .meta{font-size:12px;opacity:.7;margin-bottom:4px;white-space:normal}
 .qr svg{width:180px;height:180px;background:#fff;border-radius:8px}
+.diff{max-height:480px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:10px;white-space:pre;font-size:12px}

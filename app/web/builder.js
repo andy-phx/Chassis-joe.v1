@@ -20,7 +20,7 @@
     $('working').hidden = !data.running;
     var waiting = data.waiting && data.waiting.length > 0;
     $('review').hidden = !waiting;
-    if (waiting) $('review-files').textContent = data.waiting.join('\n');
+    if (waiting) { $('review-files').textContent = data.waiting.join('\n'); loadChange(data.waiting.join('|')); }
     $('send').disabled = data.running || !data.agent_ready || waiting;
     $('promote').disabled = waiting; $('undo-dev').disabled = waiting;
     $('agent-state').textContent = data.agent_ready ? '' : 'No coding agent is set up on this server yet.';
@@ -40,6 +40,13 @@
       thread.appendChild(box);
     });
     window.scrollTo(0, document.body.scrollHeight);
+  }
+  var changeShown = '';
+  async function loadChange(key) {
+    if (key === changeShown) return;
+    changeShown = key;
+    try { var change = await api('GET', '/api/builder/change'); $('review-diff').textContent = change.diff + (change.cut ? '\n(the rest is too long to show here)' : ''); }
+    catch (error) { $('review-diff').textContent = 'The change could not be loaded: ' + error.message; }
   }
   async function refresh() { try { draw(await api('GET', '/api/builder/thread')); } catch (error) { say(error.message); } }
   function button(id, path, done) {

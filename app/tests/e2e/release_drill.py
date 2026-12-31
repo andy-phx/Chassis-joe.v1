@@ -61,6 +61,14 @@ def main():
                     samples.append((at, False, None, None))
                 time.sleep(0.2)
 
+    def cards():
+        """Counted in the store itself. The public health check no longer says anything about the data."""
+        look = db.connect(root / "prod" / "data" / "chassis.db")
+        try:
+            return look.execute("SELECT COUNT(*) FROM docs WHERE collection = 'records' AND deleted = 0").fetchone()[0]
+        finally:
+            look.close()
+
     def wait_for(release_id, seconds=15):
         deadline = time.time() + seconds
         while time.time() < deadline:
@@ -76,7 +84,7 @@ def main():
     (dev / "chassis_app" / "priority_field.py").write_text("ADDED = 'a small change made in dev'\n")
     second = release.promote(root, restart_command=restart, note="add priority field")
     result["promoted_release_serving"] = wait_for(second["release"])
-    result["cards_after_promote"] = samples[-1][3]
+    result["cards_after_promote"] = cards()
 
     good_api = (dev / "chassis_app" / "api.py").read_text()
     (dev / "chassis_app" / "api.py").write_text("raise RuntimeError('a bad change')\n")
@@ -92,7 +100,7 @@ def main():
 
     went = release.back(root, restart_command=restart)
     result["back_returns_to_first_release"] = went["release"] == first["release"] and wait_for(first["release"])
-    result["cards_after_back"] = samples[-1][3]
+    result["cards_after_back"] = cards()
     time.sleep(1)
     stop.set()
     thread.join()

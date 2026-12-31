@@ -134,3 +134,70 @@ def test_ai_without_a_key_says_so(editor, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     reply = editor.send("POST", "/api/ai/sample", {"prompt": "hi"})
     assert reply.status_code == 503 and reply.json()["error"]["code"] == "ai_unavailable"
+
+
+def test_restoring_from_a_file_that_is_not_there_changes_nothing(connection, tmp_path):
+    """Before this was fixed, a wrong file name replaced the store with an empty one."""
+    ops.import_export(connection, sample_export(tmp_path / "export.json"))
+    db_file = Path(connection.execute("PRAGMA database_list").fetchone()["file"])
+    with pytest.raises(RuntimeError, match="no backup file"):
+        ops.restore(tmp_path / "backups" / "typo.db", db_file)
+    assert not (tmp_path / "backups" / "typo.db").exists()
+    (tmp_path / "notes.db").write_text("this is not a database")
+    with pytest.raises(RuntimeError):
+        ops.restore(tmp_path / "notes.db", db_file)
+    import sqlite3
+    with sqlite3.connect(tmp_path / "other.db") as other:
+        other.execute("CREATE TABLE unrelated (x)")
+    with pytest.raises(RuntimeError, match="not a Chassis backup"):
+        ops.restore(tmp_path / "other.db", db_file)
+    assert ops.counts(connection) == {"board_items": 1, "layout": 1, "records": 3}
+
+
+def test_restore_keeps_the_store_it_replaced(connection, tmp_path):
+    ops.import_export(connection, sample_export(tmp_path / "export.json"))
+    saved = ops.backup(connection, tmp_path / "backups")
+    store.put(connection, "records", "venture-later", {"type": "venture", "title": "Added after the backup"}, store.SYSTEM)
+    db_file = Path(connection.execute("PRAGMA database_list").fetchone()["file"])
+    connection.close()
+    assert ops.restore(saved, db_file)["records"] == 3
+    kept = db.connect(db_file.with_name(db_file.name + ".before-restore"))
+    assert store.get(kept, "records", "venture-later")["data"]["title"] == "Added after the backup"
+
+
+def test_import_works_after_the_first_admin_exists(app, connection, tmp_path):
+    from conftest import add_person
+    add_person(connection, "Avery Admin", "avery@example.test", "admin")      # the natural first step on a new server
+    written, problems = ops.import_export(connection, sample_export(tmp_path / "export.json"))
+    assert written["records"] == 3 and problems == []
+    assert ops.counts(connection)["users"] == 1
+    with pytest.raises(ValueError):                                           # but never on top of an existing board
+        ops.import_export(connection, tmp_path / "export.json")
+
+
+def test_the_dev_copy_of_the_data_carries_no_logins(tmp_path):
+    from chassis_app import auth
+    root = make_root(tmp_path)
+    release.promote(root)
+    prod = db.connect(root / "prod" / "data" / "chassis.db")
+    db.init(prod)
+    store.put(prod, "records", "venture-cedar", card()["data"], store.SYSTEM)
+    account = auth.create_person(prod, name="Avery Admin", email="avery@example.test", role="admin", password="correct-horse-battery-1")
+    auth.login(prod, "avery@example.test", "correct-horse-battery-1")
+    store.put(prod, "users", "user-avery", {"name": "Avery Admin", "email": "avery@example.test"}, store.SYSTEM)
+    prod.close()
+    dev = db.connect(release.refresh_dev(root))
+    assert store.get(dev, "records", "venture-cedar")["data"]["title"] == "Cedar Rentals"
+    for table in ("accounts", "sessions", "login_tickets"):
+        assert dev.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
+    dump = Path(release.refresh_dev(root)).read_bytes()
+    assert b"avery@example.test" not in dump and b"scrypt$" not in dump
+
+
+def test_a_version_being_checked_for_promote_sees_none_of_this_servers_keys(tmp_path, monkeypatch):
+    root = make_root(tmp_path)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "a-real-key")
+    monkeypatch.setenv("CHASSIS_DB", "/srv/chassis/prod/data/chassis.db")
+    api = root / "dev" / "code" / "chassis_app" / "api.py"
+    api.write_text("import os\nassert not [name for name in os.environ if name == 'ANTHROPIC_API_KEY' or name == 'CHASSIS_DB'], 'keys leaked into the check'\n" + api.read_text())
+    assert release.promote(root)["release"]

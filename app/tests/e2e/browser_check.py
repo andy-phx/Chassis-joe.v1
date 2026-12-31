@@ -90,6 +90,30 @@ def main():
         second = editor.evaluate(attempt, ["Renamed by editor", seen + 1])
         results["overwrite_protection"] = [first, second]
 
+        # A change someone else made a moment before your own save must still reach your screen.
+        # (A reviewer found the earlier build could skip it for good.)
+        card = """async ([id, title]) => { const db = await window.claude.use('db');
+            await db.doc('records/' + id).set({ id, type: 'venture', title, status: 'planned', next_step: '', parent: null,
+              venture: id, owner: '', depends_on: [], body: '', version: 1 }); }"""
+        admin.evaluate("window.chassisClient.state.paused = true")
+        editor.evaluate(card, ["venture-e2e-theirs", "E2E made by the editor"])
+        admin.evaluate(card, ["venture-e2e-mine", "E2E made by the admin"])
+        admin.evaluate("async () => { window.chassisClient.state.paused = false; await window.chassisClient.pull(); }")
+        wait_until(lambda: admin.get_by_text("E2E made by the editor").count() > 0, 6)
+        results["earlier_change_by_someone_else_not_missed"] = admin.get_by_text("E2E made by the editor").count() > 0
+
+        # A save that names no version still cannot overwrite a newer change: the browser sends the version it last saw.
+        wait_until(lambda: editor.get_by_text("E2E made by the admin").count() > 0, 6)
+        editor.evaluate("window.chassisClient.state.paused = true")
+        admin.evaluate("async () => { const db = await window.claude.use('db'); await db.doc('records/venture-e2e-theirs').update({ title: 'E2E renamed by the admin' }); }")
+        blind = """async () => { const db = await window.claude.use('db');
+            try { await db.doc('records/venture-e2e-theirs').update({ next_step: 'written from a stale screen' }); return 'saved'; } catch (e) { return e.code; } }"""
+        results["stale_save_without_a_version"] = editor.evaluate(blind)
+        editor.evaluate("async () => { window.chassisClient.state.paused = false; await window.chassisClient.pull(); }")
+        results["same_save_after_catching_up"] = editor.evaluate(blind)
+        for extra in ("venture-e2e-theirs", "venture-e2e-mine"):
+            editor.evaluate("async id => { await window.chassisClient.pull(); const db = await window.claude.use('db'); await db.doc('records/' + id).delete(); }", extra)
+
         # The editor cannot reach admin features.
         results["editor_admin_status"] = editor.evaluate("fetch('/api/admin/accounts', {credentials: 'same-origin'}).then(r => r.status)")
 
@@ -132,6 +156,8 @@ def main():
     print(json.dumps(results, indent=2))
     ok = (results["cards_drawn_admin"] > 0 and results["cards_drawn_admin"] == results["cards_drawn_editor"]
           and results["live_update_seen_by_other_person"] and results["overwrite_protection"] == ["saved", "conflict"]
+          and results["earlier_change_by_someone_else_not_missed"] and results["stale_save_without_a_version"] == "conflict"
+          and results["same_save_after_catching_up"] == "saved"
           and results["editor_admin_status"] == 403 and results["comment_posted_from_canvas"] and results["delete_seen_by_other_person"] and not problems)
     sys.exit(0 if ok else 1)
 
