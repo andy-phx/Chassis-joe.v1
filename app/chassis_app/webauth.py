@@ -41,6 +41,11 @@ class RateLimiter:
             hits.append(now)
 
 
+def same_token(sent, real):
+    """Compare two tokens in constant time. Odd bytes in what was sent mean "no", never an error."""
+    return secrets.compare_digest(str(sent).encode("utf-8", "surrogatepass"), str(real).encode("utf-8"))
+
+
 async def body(request):
     try:
         data = await request.json()
@@ -94,7 +99,7 @@ def install(app, connection, web_dir, *, extra_session=None):
             raise ApiError(401, "auth", "Sign in to continue.")
         who, csrf = found
         if request.method not in ("GET", "HEAD"):
-            if not secrets.compare_digest(request.headers.get("x-chassis-csrf", ""), csrf):
+            if not same_token(request.headers.get("x-chassis-csrf", ""), csrf):
                 raise ApiError(403, "csrf", "This request did not come from the Chassis page.")
             limiter.check("writes", who["id"], 600)
         return who
@@ -151,7 +156,7 @@ def install(app, connection, web_dir, *, extra_session=None):
     @app.post("/api/logout")
     def logout(request: Request):
         found = auth.from_session(connection, request.cookies.get(COOKIE))
-        if found is not None and not secrets.compare_digest(request.headers.get("x-chassis-csrf", ""), found[1]):
+        if found is not None and not same_token(request.headers.get("x-chassis-csrf", ""), found[1]):
             raise ApiError(403, "csrf", "This request did not come from the Chassis page.")
         auth.logout(connection, request.cookies.get(COOKIE))
         response = JSONResponse({"ok": True})

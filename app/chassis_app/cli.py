@@ -21,8 +21,10 @@ def _password(args):
     return first
 
 
-def _open():
-    connection = db.connect()
+def _open(create=False):
+    """Only `init` makes a new store. Every other command needs one that is already there,
+    so a mistyped CHASSIS_DB is an error and never a silent, empty store."""
+    connection = db.connect(must_exist=not create)
     db.init(connection)
     return connection
 
@@ -57,6 +59,7 @@ def main(argv=None):
     bak.add_argument("folder")
     res = sub.add_parser("restore", help="Replace the store with a backup. Stop Chassis first.")
     res.add_argument("backup_file")
+    res.add_argument("--allow-empty", action="store_true", help="Allow a backup with no cards to replace a store that has cards.")
     for name, text in (("promote", "Move dev's code to prod after it passes its checks."),
                        ("back", "The back button: prod returns to the previous version."),
                        ("refresh-dev", "Copy prod's data into dev, so dev works on realistic cards. Stop dev first."),
@@ -76,7 +79,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.command == "init":
-            _open()
+            _open(create=True)
             print(f"Store ready at {db.db_path()}")
         elif args.command == "add-person":
             connection = _open()
@@ -110,7 +113,7 @@ def main(argv=None):
         elif args.command == "backup":
             print(f"Backup written to {ops.backup(_open(), args.folder)}")
         elif args.command == "restore":
-            print(json.dumps({"restored": ops.restore(args.backup_file, db.db_path())}, indent=2))
+            print(json.dumps({"restored": ops.restore(args.backup_file, db.db_path(), allow_empty=args.allow_empty)}, indent=2))
         elif args.command == "promote":
             print(json.dumps(release.promote(args.root, restart_command=args.restart), indent=2))
         elif args.command == "back":
@@ -121,6 +124,7 @@ def main(argv=None):
             print(json.dumps(release.status(args.root), indent=2))
         elif args.command == "serve":
             import uvicorn
+            db.connect(must_exist=True).close()
             uvicorn.run("chassis_app.api:app_from_env", factory=True, host=args.host, port=args.port, proxy_headers=True, forwarded_allow_ips="127.0.0.1")
         elif args.command == "serve-builder":
             import uvicorn

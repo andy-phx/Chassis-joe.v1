@@ -62,8 +62,11 @@ def allowed_keys():
 
 def lane_host(lane):
     base = lane.get("base_url") or ("https://api.anthropic.com" if lane["type"] == "anthropic" else "")
-    parts = urlsplit(base)
-    return (parts.hostname or "").lower() + (f":{parts.port}" if parts.port else "")
+    try:
+        parts = urlsplit(base)
+        return (parts.hostname or "").lower() + (f":{parts.port}" if parts.port else "")
+    except ValueError:
+        raise LaneError(f"Lane {lane.get('id')}: that address is not valid.")
 
 
 def check_key_destination(lane):
@@ -73,7 +76,10 @@ def check_key_destination(lane):
         raise LaneError(f"Lane {lane['id']}: the server has not listed {lane.get('key_env')} as a lane key (CHASSIS_LANE_KEYS).")
     if lane_host(lane) != host:
         raise LaneError(f"Lane {lane['id']}: the key {lane['key_env']} may only be sent to {host}.")
-    address = urlsplit(lane.get("base_url") or "https://api.anthropic.com")
+    try:
+        address = urlsplit(lane.get("base_url") or "https://api.anthropic.com")
+    except ValueError:
+        raise LaneError(f"Lane {lane.get('id')}: that address is not valid.")
     if address.scheme != "https" and address.hostname not in ("127.0.0.1", "localhost", "::1"):
         raise LaneError(f"Lane {lane['id']}: a key is only sent over https.")
 

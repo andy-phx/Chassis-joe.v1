@@ -284,7 +284,9 @@ def list_accounts(connection):
 
 def login(connection, email, password):
     """Check a password and open a session. Repeated failures lock the account for a while."""
-    email = (email or "").strip().lower()
+    if not isinstance(email, str) or not isinstance(password, str):
+        raise AuthError("That email or password is not right.")
+    email = email.strip().lower()
     row = connection.execute("SELECT * FROM accounts WHERE email = ? AND kind = 'person'", (email,)).fetchone()
     if row is None:
         _hash_password(password or "")  # spend the same time whether or not the account exists

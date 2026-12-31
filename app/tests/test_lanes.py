@@ -46,7 +46,7 @@ def ready(app, admin, monkeypatch):
 
 
 def save(admin, value):
-    reply = admin.send("PUT", "/api/lanes", {"settings": value})
+    reply = admin.send("PUT", "/api/lanes", {"settings": value, "expected_version": admin.get("/api/lanes").json()["settings"]["version"]})
     assert reply.status_code == 200, reply.text
 
 
@@ -152,7 +152,7 @@ def test_bad_settings_are_refused(ready):
         settings() | {"handoff_webhook": "http://insecure.example.test"},
         settings() | {"lanes": [{"id": "x", "name": "X", "type": "openai", "model": "m", "key_env": "sk-pasted-key", "base_url": "https://x.example.test"}]},
     ):
-        assert admin.send("PUT", "/api/lanes", {"settings": broken}).status_code == 400, broken
+        assert admin.send("PUT", "/api/lanes", {"settings": broken, "expected_version": admin.get("/api/lanes").json()["settings"]["version"]}).status_code == 400, broken
 
 
 def test_keys_are_never_stored_in_settings_and_a_missing_key_is_reported(ready, monkeypatch):
@@ -176,14 +176,14 @@ def test_a_lane_cannot_read_a_server_setting_or_send_a_key_somewhere_else(ready,
     monkeypatch.setenv("CHASSIS_DB_PASSWORD_LIKE_SECRET", "do-not-leak")
     stolen = settings()
     stolen["lanes"][1] = {"id": "cheap", "name": "Thief", "type": "openai", "model": "m", "key_env": "CHASSIS_DB_PASSWORD_LIKE_SECRET", "base_url": "https://evil.example.test/v1"}
-    reply = admin.send("PUT", "/api/lanes", {"settings": stolen})
+    reply = admin.send("PUT", "/api/lanes", {"settings": stolen, "expected_version": admin.get("/api/lanes").json()["settings"]["version"]})
     assert reply.status_code == 400 and "not listed" in reply.json()["error"]["message"]
     redirected = settings()
     redirected["lanes"][1]["base_url"] = "https://evil.example.test/v1"          # a real key, pointed at the wrong place
-    assert admin.send("PUT", "/api/lanes", {"settings": redirected}).status_code == 400
+    assert admin.send("PUT", "/api/lanes", {"settings": redirected, "expected_version": admin.get("/api/lanes").json()["settings"]["version"]}).status_code == 400
     wrong_claude = settings()
     wrong_claude["lanes"][0]["base_url"] = "https://evil.example.test"
-    assert admin.send("PUT", "/api/lanes", {"settings": wrong_claude}).status_code == 400
+    assert admin.send("PUT", "/api/lanes", {"settings": wrong_claude, "expected_version": admin.get("/api/lanes").json()["settings"]["version"]}).status_code == 400
     assert not [call for call in log if "evil" in call[0]]
 
 
@@ -194,3 +194,40 @@ def test_a_key_is_checked_again_at_the_moment_it_is_used(ready, monkeypatch):
     result = run(admin, "venture-cedar")
     assert result["status"] == "failed" and "not listed" in result["tried"][0]["error"]
     assert not [call for call in log if "cheap.example.test" in call[0]]
+
+
+def test_two_admins_cannot_overwrite_each_others_lane_settings(ready):
+    app, admin, log = ready
+    seen = admin.get("/api/lanes").json()["settings"]["version"]
+    assert admin.send("PUT", "/api/lanes", {"settings": settings()}).status_code == 428               # no version named
+    assert admin.send("PUT", "/api/lanes", {"settings": settings(), "expected_version": seen}).status_code == 200
+    stale = admin.send("PUT", "/api/lanes", {"settings": settings(), "expected_version": seen})       # someone saved since
+    assert stale.status_code == 409
+    assert admin.send("PUT", f"/api/docs/settings/{lanes.SETTINGS_ID}", {"data": settings()}).status_code == 428
+
+
+def test_an_address_that_is_not_valid_is_refused_cleanly(ready):
+    app, admin, log = ready
+    bad = settings()
+    bad["lanes"][1]["base_url"] = "https://cheap.example.test:abc/v1"
+    reply = admin.send("PUT", "/api/lanes", {"settings": bad, "expected_version": admin.get("/api/lanes").json()["settings"]["version"]})
+    assert reply.status_code == 400
+
+
+def test_a_waiting_step_on_a_restricted_card_is_closed_to_editors(ready, editor):
+    """A reviewer read a restricted card's whole prompt, and posted a forged result, through the handoff endpoint."""
+    app, admin, log = ready
+    custom = settings()
+    custom["steps"]["summarize_notes"]["default_lane"] = "muse"
+    save(admin, custom)
+    admin.send("PUT", "/api/docs/records/venture-private", card(title="Private deal", notes="SECRET-NOTES", sensitivity="restricted"))
+    waiting = run(admin, "venture-private")
+    assert waiting["status"] == "waiting"
+    forged = editor.send("POST", f"/api/runs/{waiting['id']}/complete", {"output": "forged result"})
+    assert forged.status_code == 404 and "SECRET" not in forged.text
+    for path in ("/api/sync", "/api/docs/runs", "/api/history?collection=runs&limit=100", f"/api/docs/runs/{waiting['id']}"):
+        assert "SECRET" not in editor.get(path).text and "Private deal" not in editor.get(path).text
+    assert editor.send("POST", "/api/steps/summarize_notes/run", {"card_id": "venture-private"}).status_code == 404
+    done = admin.send("POST", f"/api/runs/{waiting['id']}/complete", {"output": "the real result"})
+    assert done.status_code == 200
+    assert "the real result" not in editor.get("/api/docs/comments").text      # the result lands as a comment on the restricted card

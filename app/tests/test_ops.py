@@ -201,3 +201,86 @@ def test_a_version_being_checked_for_promote_sees_none_of_this_servers_keys(tmp_
     api = root / "dev" / "code" / "chassis_app" / "api.py"
     api.write_text("import os\nassert not [name for name in os.environ if name == 'ANTHROPIC_API_KEY' or name == 'CHASSIS_DB'], 'keys leaked into the check'\n" + api.read_text())
     assert release.promote(root)["release"]
+
+
+def test_back_returns_to_the_version_prod_ran_before_never_one_already_left(tmp_path):
+    """A reviewer promoted B, went back to A, promoted C, pressed Back, and landed on B."""
+    root = make_root(tmp_path)
+    a = release.promote(root)["release"]
+    b = release.promote(root)["release"]
+    assert release.back(root)["release"] == a
+    c = release.promote(root)["release"]
+    assert a < b < c
+    assert release.back(root)["release"] == a
+    with pytest.raises(release.ReleaseError):
+        release.back(root)                      # nothing earlier than A on this path
+    d = release.promote(root)["release"]
+    assert release.back(root)["release"] == a and release.status(root)["current"] == a and d > c
+
+
+def test_a_release_never_holds_a_link(tmp_path):
+    import os
+    root = make_root(tmp_path)
+    (tmp_path / "outside.txt").write_text("prod secret")
+    os.symlink(tmp_path / "outside.txt", root / "dev" / "code" / "web" / "dist" / "static" / "leak.txt")
+    with pytest.raises(release.ReleaseError, match="link"):
+        release.promote(root)
+    assert release.status(root)["current"] is None
+
+
+def test_an_import_with_a_bad_row_imports_nothing_and_can_be_tried_again(connection, tmp_path):
+    export = json.loads(Path(sample_export(tmp_path / "export.json")).read_text())
+    export["records"].append({"id": "venture-bad", "data": {"type": "venture", "title": ""}})
+    (tmp_path / "bad.json").write_text(json.dumps(export))
+    with pytest.raises(ValueError, match="venture-bad"):
+        ops.import_export(connection, tmp_path / "bad.json")
+    assert ops.counts(connection) == {}
+    written, _ = ops.import_export(connection, tmp_path / "export.json")       # the retry is not refused
+    assert written["records"] == 3
+
+
+def test_a_mistyped_store_path_is_an_error_not_a_new_empty_store(tmp_path, monkeypatch, capsys):
+    """A reviewer backed up a mistyped path and got a valid, empty backup that a later restore would accept."""
+    from chassis_app import cli
+    typo = tmp_path / "typo" / "none.db"
+    monkeypatch.setenv("CHASSIS_DB", str(typo))
+    for command in (["backup", str(tmp_path / "backups")], ["counts"], ["export-files", str(tmp_path / "files")], ["accounts"], ["serve"]):
+        with pytest.raises(SystemExit) as stopped:
+            cli.main(command)
+        assert "no Chassis store" in str(stopped.value.code)
+    assert not typo.exists() and not (tmp_path / "backups").exists()
+    cli.main(["init"])
+    assert typo.exists()
+
+
+def test_an_empty_backup_never_replaces_a_store_that_has_cards(connection, tmp_path):
+    ops.import_export(connection, sample_export(tmp_path / "export.json"))
+    empty = db.connect(tmp_path / "empty.db"); db.init(empty)
+    empty_backup = ops.backup(empty, tmp_path / "empty-backups")
+    db_file = Path(connection.execute("PRAGMA database_list").fetchone()["file"])
+    with pytest.raises(RuntimeError, match="no cards"):
+        ops.restore(empty_backup, db_file)
+    assert ops.counts(connection)["records"] == 3
+    connection.close()
+    assert ops.restore(empty_backup, db_file, allow_empty=True) == {}
+
+
+def test_the_dev_copy_carries_no_restricted_content_and_no_step_runs(tmp_path):
+    root = make_root(tmp_path)
+    release.promote(root)
+    prod = db.connect(root / "prod" / "data" / "chassis.db"); db.init(prod)
+    store.put(prod, "records", "venture-cedar", card()["data"], store.SYSTEM)
+    store.put(prod, "records", "init-private", {"type": "initiative", "title": "RESTR-TITLE", "notes": "RESTR-NOTES", "parent": "venture-cedar"}, store.SYSTEM)
+    store.patch(prod, "records", "init-private", {"sensitivity": "Restricted"}, store.SYSTEM)
+    store.put(prod, "records", "task-under", {"type": "task", "title": "Sits under it", "parent": "init-private"}, store.SYSTEM)
+    store.put(prod, "comments", "c-1", {"card_id": "init-private", "text": "RESTR-COMMENT"}, store.SYSTEM)
+    store.put(prod, "runs", "run-1", {"card_id": "venture-cedar", "prompt": "RUN-PROMPT", "status": "done"}, store.SYSTEM)
+    prod.close()
+    target = Path(release.refresh_dev(root))
+    dump = target.read_bytes()
+    for secret in (b"RESTR-TITLE", b"RESTR-NOTES", b"RESTR-COMMENT", b"RUN-PROMPT"):
+        assert secret not in dump
+    dev = db.connect(target)
+    assert store.get(dev, "records", "task-under")["data"]["parent"] == "init-private"      # the board still hangs together
+    assert store.get(dev, "records", "init-private")["data"]["title"].startswith("Restricted card")
+    assert ops.verify_cards(dev) == []

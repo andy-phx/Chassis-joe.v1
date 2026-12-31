@@ -12,13 +12,13 @@ check on the server.
 
 | Check | Result |
 |---|---|
-| Automated tests, `python -m pytest` | 113 passed, 0 failed |
+| Automated tests, `python -m pytest` | 136 passed, 0 failed |
 | Canvas in a real browser, two people signed in | passed |
 | Manage page and canvas additions in a real browser | passed |
 | Builder chat in a real browser, with a stand-in coding agent | passed |
 | Release drill: change, promote, refuse a broken change, back | passed |
 | Agent connector check | passed |
-| Three server users kept apart (`tests/e2e/users_check.py`, run as root with real users) | passed, 16 of 16 |
+| Three server users kept apart (`tests/e2e/users_check.py`, run as root with real users) | passed, 23 of 23, including a link to prod's data and a nested repository planted by the agent user |
 | Import of the live canvas data, with the first admin created before the import | 41 cards, 8 board items, 1 layout. Counts match. No card with a missing parent. |
 | Backup, wipe, restore on that same data | counts match before and after |
 | Restore from a file name that does not exist, on that same data | refused, nothing changed |
@@ -101,9 +101,8 @@ All seven still have to be repeated on the server.
 - An append-only log of every prompt, the exact command that ran, and every Keep,
   Discard, Promote and Back, with who did it.
 - Restart commands run as fixed programs. No shell reads them.
-- The version history lives outside the folder the agent writes to, and Git runs with
-  hooks and repository-supplied programs switched off. A test plants hooks and a
-  program-running setting, and nothing it planted runs.
+- The builder keeps its own byte-for-byte record of dev outside the folder the agent writes to,
+  and runs no program on that folder. Review, Keep and Promote all use that record.
 - A file the agent hides with an ignore rule still shows up for review.
 - The agent sees only a short, clean set of environment variables. Prod's settings and
   the lane keys are not passed to it.
@@ -163,9 +162,10 @@ All seven still have to be repeated on the server.
   proved that user cannot open prod's data, dev's data or the builder's files. Still not
   done: limiting the agent's network access, and trying the `sudo` rules and service
   files on a server.
-- A card marked `sensitivity: restricted` is shown to admins only. This is a simple
-  switch, not per-venture permissions. An editor who could see a card before it was
-  restricted may still have it on an open screen until the next sync.
+- A card marked `sensitivity: restricted` is shown to admins only, together with its
+  comments, its step runs and its whole history. This is a simple switch, not per-venture
+  permissions. An editor who could see a card before it was restricted may still have it
+  on an open screen until the next sync, and may remember it.
 - A card save from outside the canvas (a script, a future tool) must name the version it
   started from. The canvas does this by itself.
 - Turning on two-step login signs that person out everywhere, including the page they
@@ -177,7 +177,7 @@ All seven still have to be repeated on the server.
 
 ## Review so far
 
-Two AI read-throughs and two reviews by people, all on December 30, 2026.
+Two AI read-throughs, two reviews by people, and one review by Claude Code that ran the code, all on December 30, 2026.
 
 - **Grok.** Its points on the builder (two-step required, review before saving, audit log,
   no shell), the People list and rate limits were fixed.
@@ -222,7 +222,60 @@ Still open:
 - The half-second restart gap itself. Removing it needs a second copy of prod to switch to.
 - Recovery codes are stored hashed without a per-code salt. With 80 random bits each this is not a practical weakness.
 - Uptime monitoring and a check that the nightly backup really ran.
-- No one has re-reviewed these fixes yet.
+- Claude Code re-checked these fixes (below). No person has re-reviewed them yet.
+
+### Claude Code review (ran the code; 18 findings, all proven by running)
+
+It confirmed most of the earlier fixes, found that the "restricted cards" fix did not hold, and
+found four critical ways the coding agent could get changes past the builder's review. The
+builder's review step was redesigned in response; the rest were fixed one by one.
+
+**The builder redesign.** The builder no longer uses Git on the dev folder. It copies the dev
+folder's bytes into its own store without following links (`chassis_app/snapshots.py`), draws
+the review from those bytes, and promotes the kept version out of that store. It runs no
+program on the dev folder and reads no settings from it. Keep reads dev again and refuses if
+anything changed after the review was shown.
+
+| # | Finding | Severity | Done | Proof |
+|---|---|---|---|---|
+| 1 | Review was blind to the built page folder (`web/dist`); changes there survived Discard and reached prod | critical | The folder is recorded and shown like any other. Folders that are never recorded (node_modules, caches) never reach prod. | test |
+| 2 | A link in a served folder exposed prod's database to a signed-out visitor | critical | Links are never followed, are named "not allowed", and block Keep and Promote. The command-line promote refuses them too. | test, and with real users |
+| 3 | A nested Git repository hid code from review and broke Discard | critical | Its contents are shown, the repository is "not allowed", Keep is blocked, Discard removes it | test, and with real users |
+| 4 | A Git filter ran code as the builder while the review was drawn | critical | No Git, and no other program, runs on the dev folder | test |
+| 5 | A process the agent left behind could edit files after the review | high | Keep compares dev with what was reviewed and refuses on any difference. Promote uses the kept copy, not dev. `deploy/run-agent` stops leftover processes (not run). | test |
+| 6 | An attributes file blanked out the review | high | The comparison is done by Chassis; nothing in dev can switch it off. A file that cannot be shown line by line is named, never skipped. | test |
+| 7 | Any editor could break sync for everyone with one bad value | high | Values that cannot be sent back to a browser are refused on save | test |
+| 8 | Restricted cards leaked four ways (archiving a parent, step runs, comments, history from before the restriction) | high | One rule now covers the card, its comments, its runs and all of its history. Archiving refuses to reach a card the person may not see. | test |
+| 9 | Any editor could read a restricted card's prompt and post a forged result | high | The handoff endpoint follows the same rule | test |
+| 10 | Back could land on a version already backed away from | medium | Back follows the path prod actually took | test |
+| 11 | Archiving your own People entry let the next account share your identity | medium | Every id ever used counts; only an admin archives a People entry | test |
+| 12 | An editor could bring back someone else's deleted comment | medium | The author is taken from the change being undone | test |
+| 13 | A mistyped store path made a valid, empty backup | medium | Only `chassisctl init` creates a store. An empty backup never replaces a store with cards unless `--allow-empty`. | test |
+| 14 | A bad row left half an import behind and blocked a retry | medium | The import is all or nothing | test |
+| 15 | Dev's copy of the data held restricted content and step runs | medium | Restricted cards are blanked (they keep their place), their comments and history removed, runs removed | test |
+| 16 | Odd sign-in input crashed, and differently for known and unknown emails | low | An ordinary refusal in every case | test |
+| 17 | "Restricted" with a capital letter was not restricted | low | Case and spaces are ignored | test |
+| 18 | A bad port in a lane address crashed | low | A plain refusal | test |
+
+It also noted that two admins could overwrite each other's lane settings. Lane saves now need a
+version, like cards.
+
+Nineteen of the new tests were checked for teeth: the code each covers was broken on purpose and
+the test failed.
+
+Still open after this round:
+- **Built files are shown but may not be readable.** A change to the bundled page code in
+  `web/dist` is listed, and shown line by line when it is small text. A large or minified file is
+  named as "cannot be shown line by line". The reviewer then knows it changed but cannot read it.
+  The stronger design is to rebuild the page from reviewed source at promote time, in a place the
+  agent cannot write. Not built.
+- The first record of dev (the starting point) trusts whatever is in dev at that moment.
+- A sticky note or layout entry may still carry a restricted card's id (not its content).
+- Comments, sticky notes and People entries have no overwrite protection. Cards and lane settings do.
+- Wrong two-step codes are throttled by address but do not lock the account.
+- The builder's own check that the sign-in passed a code is a second layer behind the main
+  sign-in check. The tests cover the two together, not the builder's layer alone.
+- No one has re-checked this round yet.
 
 ## Open decisions (parked December 30, 2026)
 
@@ -245,7 +298,10 @@ be settled before real people log in. Neither blocks a re-review of the code.
 ### 2. Limiting what the coding agent can reach on the network
 
 - **Today:** the agent runs as its own user (`chassis-agent`) and cannot open prod's data,
-  dev's data or the builder's files (proven). Nothing limits where it can connect.
+  dev's data or the builder's files directly (proven). A reviewer showed it could still reach
+  prod through the builder's review and promote path; those ways are now closed (see the Claude
+  Code review above). Nothing limits where it can connect. The network limit is needed as well
+  as those fixes, not instead of them.
 - **Why it matters:** an agent that can reach any address could send dev's code, or
   anything else it can read, somewhere it should not.
 - **Option A, firewall rule by address.** Simple. Breaks without warning when the AI

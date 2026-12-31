@@ -137,8 +137,15 @@ class Connections:
             self._local.connection = None
 
 
-def connect(path: Path | str | None = None) -> Connections:
+class NoStore(RuntimeError):
+    pass
+
+
+def connect(path: Path | str | None = None, *, must_exist: bool = False) -> Connections:
+    """Open the store. With must_exist, a wrong path is an error and never quietly becomes a new, empty store."""
     path = Path(path) if path else db_path()
+    if must_exist and not path.is_file():
+        raise NoStore(f"There is no Chassis store at {path}. Check CHASSIS_DB. (A new store is made with: chassisctl init)")
     path.parent.mkdir(parents=True, exist_ok=True)
     return Connections(path)
 
@@ -168,6 +175,9 @@ def init(connection) -> None:
 @contextmanager
 def write(connection):
     """One writer at a time. Everything inside either all lands or none of it does."""
+    if connection.in_transaction:   # already inside a write: join it, so the outer one decides
+        yield connection
+        return
     connection.execute("BEGIN IMMEDIATE")
     try:
         yield connection

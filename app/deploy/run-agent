@@ -8,4 +8,9 @@ umask 002                                   # the builder must be able to keep o
 cd /srv/chassis/dev/code
 . /etc/chassis/agent.env                    # ANTHROPIC_API_KEY for the agent only (owner chassis-agent, mode 600)
 export ANTHROPIC_API_KEY HOME=/var/lib/chassis-agent
-exec timeout -k 10 "${CHASSIS_AGENT_SECONDS:-900}" claude -p --permission-mode acceptEdits "$@"
+status=0
+timeout -k 10 "${CHASSIS_AGENT_SECONDS:-900}" claude -p --permission-mode acceptEdits "$@" || status=$?
+# Stop anything the agent left running, so nothing keeps editing dev after the review is shown.
+# (-1 means every process this user may signal, which is only chassis-agent's own.)
+kill -KILL -1 2>/dev/null || true
+exit "$status"

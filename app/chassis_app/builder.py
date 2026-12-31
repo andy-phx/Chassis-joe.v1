@@ -7,13 +7,18 @@ cannot break the builder, and the back buttons keep working.
 What happens to a prompt:
 1. The coding agent (set by CHASSIS_BUILDER_COMMAND) runs inside the dev code folder.
 2. Its change waits for review. Dev is restarted so the admin can look at it there.
-3. The admin presses Keep (the change is saved as a version, a Git commit in the dev
-   folder) or Discard (dev goes back to how it was).
+3. The admin presses Keep (the change is saved as a version in the builder's own store)
+   or Discard (dev goes back to how it was).
 Nothing reaches prod until an admin presses Promote, which runs the promote checks.
 
-The agent only ever sees a short, clean set of environment variables, runs in its own
-process group so a timeout stops everything it started, and cannot reach the version
-history: that lives outside the folder it works in, and Git runs with hooks switched off.
+What is reviewed is what is kept, and what is kept is what is promoted. The builder copies
+the dev folder's bytes into its own store and draws the review from those. It runs no
+program on the dev folder and reads no settings from it (see snapshots.py). Promote takes
+the kept version out of that store, never the live dev folder. If anything in dev changes
+after the review was shown, Keep refuses.
+
+The agent only ever sees a short, clean set of environment variables and runs in its own
+process group so a timeout stops what it started.
 
 Only admins with two-step login can use it. Every prompt, the exact command that ran, and
 every Keep, Discard, Promote and Back is written to an append-only log.
@@ -35,8 +40,10 @@ import json
 import os
 import secrets
 import shlex
+import shutil
 import signal
 import subprocess
+import tempfile
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -46,130 +53,11 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from chassis_app import auth, db, release, store, webauth
+from chassis_app.snapshots import ChangedSinceReview, VersionError, Versions
 from chassis_app.webauth import COOKIE, ApiError, body
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web" / "dist"
 MAX_OUTPUT = 20000
-# Files Git may leave out of versions. Anything else an ignore rule tries to hide is shown for review.
-SAFE_IGNORED = ("node_modules/", "web/node_modules/", "web/dist/", "data/", ".pytest_cache/")
-EXCLUDE = "node_modules/\nweb/dist/\ndata/\n__pycache__/\n.pytest_cache/\n*.pyc\n*.db\n*.db-wal\n*.db-shm\n"
-
-
-class VersionError(RuntimeError):
-    pass
-
-
-class Versions:
-    """The dev folder's version history.
-
-    The history lives OUTSIDE the folder the agent can write to (<root>/builder/versions.git),
-    and every Git command here runs with hooks and repository-supplied programs switched
-    off. So nothing the agent writes into the dev folder can make Git run code when the
-    builder saves, discards or lists a change.
-    """
-
-    def __init__(self, git_dir, code):
-        self.git_dir, self.code = Path(git_dir), Path(code)
-
-    def git(self, *args, check=False):
-        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(self.git_dir.parent), "LANG": "C.UTF-8",
-               "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_TERMINAL_PROMPT": "0"}
-        done = subprocess.run(
-            ["git", f"--git-dir={self.git_dir}", f"--work-tree={self.code}",
-             "-c", f"core.hooksPath={os.devnull}", "-c", "core.fsmonitor=false", "-c", "core.sshCommand=false",
-             "-c", "protocol.allow=never", "-c", "diff.external=", "-c", "core.pager=cat", "-c", "commit.gpgsign=false",
-             "-c", "user.name=Chassis builder", "-c", "user.email=builder@chassis.invalid", *args],
-            capture_output=True, text=True, env=env, cwd=self.code)
-        if check and done.returncode:
-            raise VersionError(f"git {args[0]} failed: {(done.stderr or done.stdout).strip()[-300:]}")
-        return done
-
-    def exists(self):
-        return (self.git_dir / "HEAD").exists()
-
-    def ensure(self):
-        """Create the history on first use and record the starting point."""
-        if self.exists():
-            return
-        self.git_dir.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["git", "init", "-q", "--bare", str(self.git_dir)], capture_output=True, check=True,
-                       env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull})
-        self.git("config", "core.bare", "false", check=True)
-        (self.git_dir / "info").mkdir(exist_ok=True)
-        (self.git_dir / "info" / "exclude").write_text(EXCLUDE, encoding="utf-8")
-        self.git("add", "-A", check=True)
-        self.git("commit", "-q", "--allow-empty", "-m", "Starting point before the first builder change", check=True)
-
-    def head(self):
-        return self.git("rev-parse", "--short", "HEAD").stdout.strip() if self.exists() else None
-
-    def _status(self):
-        lines = self.git("status", "--porcelain", "--untracked-files=all", "--ignored=matching", check=True).stdout.splitlines()
-        changed, hidden = [], []
-        for line in lines:
-            if not line.strip():
-                continue
-            name = line[3:].strip().strip('"')
-            if " -> " in name:
-                name = name.split(" -> ")[-1]
-            if line.startswith("!!"):
-                if name.startswith(SAFE_IGNORED) or "__pycache__/" in name or name.endswith((".pyc", ".db", ".db-wal", ".db-shm")):
-                    continue
-                hidden.append(name.rstrip("/"))
-            else:
-                changed.append(name)
-        return sorted(changed), sorted(hidden)
-
-    def pending(self):
-        """Every file waiting for Keep or Discard, including any that an ignore rule tried to hide."""
-        if not self.exists():
-            return []
-        changed, hidden = self._status()
-        return sorted(set(changed + hidden))
-
-    def summary(self):
-        _, hidden = self._status()
-        self.git("add", "-N", ".")
-        if hidden:
-            self.git("add", "-N", "-f", "--", *hidden)
-        return self.git("diff", "--stat", "HEAD").stdout.strip()[-3000:]
-
-    def diff(self):
-        """Every waiting change as text: what was removed and what was added."""
-        _, hidden = self._status()
-        self.git("add", "-N", ".")
-        if hidden:
-            self.git("add", "-N", "-f", "--", *hidden)
-        return self.git("diff", "--no-color", "--no-ext-diff", "HEAD", check=True).stdout
-
-    def save(self, prompt):
-        """Keep: commit everything that changed. Returns the version and its files, or None."""
-        _, hidden = self._status()
-        self.git("add", "-A", check=True)
-        if hidden:
-            self.git("add", "-f", "--", *hidden, check=True)
-        if not self.git("status", "--porcelain", check=True).stdout.strip():
-            return None
-        self.git("commit", "-q", "-m", "builder: " + " ".join(prompt.split())[:70], check=True)
-        files = self.git("show", "--name-only", "--format=", "HEAD", check=True).stdout.split()
-        return {"version": self.head(), "files": files}
-
-    def discard(self):
-        """Put the dev folder back exactly as the last version had it."""
-        self.git("reset", "-q", "--hard", "HEAD", check=True)
-        self.git("clean", "-fdxq", "-e", "node_modules", "-e", "web/node_modules", "-e", "web/dist", "-e", "data", check=True)
-        if self.pending():
-            raise VersionError("Some of the change could not be removed from dev.")
-
-    def undo_last(self):
-        """Take back the most recent kept change, keeping the record that it happened."""
-        subject = self.git("log", "-1", "--format=%s", check=True).stdout.strip()
-        if not subject.startswith("builder:"):
-            raise ApiError(409, "conflict", "There is no builder change left to take back.")
-        if self.git("revert", "--no-edit", "HEAD").returncode:
-            self.git("revert", "--abort")
-            raise ApiError(500, "error", "That change could not be taken back cleanly.")
-        return {"version": self.head(), "took_back": subject}
 
 
 def agent_environment():
@@ -240,14 +128,14 @@ def create_builder_app(db_file=None, root=None, web_dir=None):
     code = root / "dev" / "code"
     # Everything the builder keeps for itself sits in one folder that neither the agent nor
     # the dev copy should be able to write: the version history, the chat and the audit log.
-    home = Path(os.environ.get("CHASSIS_BUILDER_DIR") or root / "builder")
-    home.mkdir(parents=True, exist_ok=True)
-    versions = Versions(home / "versions.git", code)
+    own = Path(os.environ.get("CHASSIS_BUILDER_DIR") or root / "builder")
+    own.mkdir(parents=True, exist_ok=True)
+    versions = Versions(own / "versions", code)
     web_dir = Path(web_dir or os.environ.get("CHASSIS_WEB_DIR") or WEB_DIR)
-    audit_file = Path(os.environ.get("CHASSIS_BUILDER_AUDIT") or home / "audit.log")
+    audit_file = Path(os.environ.get("CHASSIS_BUILDER_AUDIT") or own / "audit.log")
     connection = db.connect(db_file)          # prod's accounts: who may sign in
     db.init(connection)
-    chat = db.connect(home / "builder.db")    # the builder's own file: its chat never enters prod's data
+    chat = db.connect(own / "builder.db")    # the builder's own file: its chat never enters prod's data
     db.init(chat)
     max_age = float(os.environ.get("CHASSIS_BUILDER_SESSION_HOURS", "8")) * 3600
     app = FastAPI(title="Chassis builder", docs_url=None, redoc_url=None, openapi_url=None)
@@ -294,13 +182,18 @@ def create_builder_app(db_file=None, root=None, web_dir=None):
                 say("builder", output[-MAX_OUTPUT:] or "The agent failed.", store.SYSTEM, status="failed", note="Nothing was changed in dev.")
                 audit("agent_failed", name, output=output[-2000:])
                 return
+            versions.check()                     # read dev into the builder's store
             files = versions.pending()
             if not files:
                 say("builder", output[-MAX_OUTPUT:] or "Done. No files changed.", store.SYSTEM, status="done", files=[])
                 audit("no_change", name)
                 return
+            note = ""
+            if any(name_.startswith("web/") and not name_.startswith("web/dist/") for name_ in files):
+                note = rebuild_page(code)
+                versions.check()                 # the rebuilt page is part of what gets reviewed
+                files = versions.pending()
             summary = versions.summary()
-            note = rebuild_page(code) if any(name_.startswith("web/") for name_ in files) else ""
             job["prompt"] = prompt
             say("builder", output[-MAX_OUTPUT:] or "Done.", store.SYSTEM, status="review", files=files, summary=summary, note=note)
             audit("change_waiting", name, files=files, summary=summary)
@@ -315,9 +208,17 @@ def create_builder_app(db_file=None, root=None, web_dir=None):
         if job["running"]:
             raise ApiError(409, "busy", "Wait for the builder to finish first.")
 
-    def nothing_waiting():
+    def nothing_waiting(look=False):
+        """look=True reads dev again first, so a change made outside the builder is caught too."""
+        if look and versions.exists():
+            versions.check()
         if versions.pending():
             raise ApiError(409, "review", "A change is waiting. Keep it or discard it first.")
+
+    @app.exception_handler(ChangedSinceReview)
+    async def changed_since_review(_request, exc):
+        audit("changed_since_review", "system", files=versions.pending())
+        return JSONResponse({"error": {"code": "review", "message": str(exc)}}, status_code=409)
 
     @app.exception_handler(VersionError)
     async def version_error(_request, exc):
@@ -333,15 +234,16 @@ def create_builder_app(db_file=None, root=None, web_dir=None):
         messages = sorted((doc["data"] for doc in store.list_docs(chat, "builder_messages")), key=lambda m: m.get("created_at") or "")
         return {"messages": messages[-200:], "running": job["running"], "agent_ready": bool(os.environ.get("CHASSIS_BUILDER_COMMAND")),
                 "waiting": [] if job["running"] else versions.pending(),
+                "blocked": [] if job["running"] else versions.problems(),
                 "dev_version": versions.head(), "prod": release.status(root)}
 
     @app.get("/api/builder/change")
     def change(who=Depends(admin)):
         """The whole waiting change, line by line, for review before Keep."""
         if job["running"] or not versions.pending():
-            return {"files": [], "diff": ""}
-        text = versions.diff()
-        return {"files": versions.pending(), "diff": text[:400000], "cut": len(text) > 400000}
+            return {"files": [], "diff": "", "unshown": [], "problems": []}
+        review = versions.review()
+        return review | {"diff": review["diff"][:400000], "cut": len(review["diff"]) > 400000}
 
     @app.post("/api/builder/prompt")
     async def prompt(request: Request, who=Depends(admin)):
@@ -364,7 +266,13 @@ def create_builder_app(db_file=None, root=None, web_dir=None):
         idle()
         if not versions.pending():
             raise ApiError(409, "conflict", "There is no change waiting.")
-        saved = versions.save(job["prompt"] or "change kept from the builder")
+        try:
+            saved = versions.save(job["prompt"] or "change kept from the builder")
+        except ChangedSinceReview:
+            raise
+        except VersionError as exc:
+            audit("keep_blocked", who, reason=str(exc)[:500])
+            raise ApiError(409, "blocked", str(exc))
         say("builder", f"Kept. Dev is at version {saved['version']}.", auth.actor_for(who), status="done", change_version=saved["version"], files=saved["files"])
         audit("keep", who, version=saved["version"], files=saved["files"])
         return saved
@@ -384,8 +292,11 @@ def create_builder_app(db_file=None, root=None, web_dir=None):
     @app.post("/api/builder/undo-dev")
     def undo_dev(who=Depends(admin)):
         idle()
-        nothing_waiting()
-        result = versions.undo_last()
+        nothing_waiting(look=True)
+        try:
+            result = versions.undo_last()
+        except VersionError as exc:
+            raise ApiError(409, "conflict", str(exc))
         say("builder", f"Took back: {result['took_back']}", auth.actor_for(who), status="done", change_version=result["version"])
         audit("take_back", who, version=result["version"], took_back=result["took_back"])
         _restart(os.environ.get("CHASSIS_DEV_RESTART"))
@@ -394,15 +305,22 @@ def create_builder_app(db_file=None, root=None, web_dir=None):
     @app.post("/api/builder/promote")
     def promote(who=Depends(admin)):
         idle()
-        nothing_waiting()
+        versions.ensure()
+        nothing_waiting(look=True)      # anything in dev that was not reviewed and kept stops the promote
+        staging = Path(tempfile.mkdtemp(prefix="promote-", dir=own))
         try:
-            result = release.promote(root, restart_command=os.environ.get("CHASSIS_PROD_RESTART"), note=f"promoted by {who['name']}")
+            # Prod gets the kept version out of the builder's store, not whatever is in dev right now.
+            versions.materialize(staging)
+            result = release.promote(root, restart_command=os.environ.get("CHASSIS_PROD_RESTART"),
+                                     note=f"promoted by {who['name']}; dev version {versions.head()}", source=staging)
         except release.ReleaseError as exc:
+            shutil.rmtree(staging, ignore_errors=True)
             say("builder", f"Promote refused. Prod was not changed.\n{exc}", auth.actor_for(who), status="failed")
             audit("promote_refused", who, reason=str(exc)[-500:])
             raise ApiError(409, "refused", "The new version failed its checks. Prod was not changed.")
+        shutil.rmtree(staging, ignore_errors=True)
         say("builder", f"Promoted to prod as {result['release']}.", auth.actor_for(who), status="done")
-        audit("promote", who, release=result["release"], previous=result["previous"])
+        audit("promote", who, release=result["release"], previous=result["previous"], dev_version=versions.head())
         return result
 
     @app.post("/api/builder/back")

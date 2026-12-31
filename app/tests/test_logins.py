@@ -176,3 +176,30 @@ def test_password_hashes_use_the_strong_setting_and_older_ones_still_work(monkey
     salt = b"0123456789abcdef"
     old = "scrypt$" + base64.b64encode(salt).decode() + "$" + base64.b64encode(hashlib.scrypt(b"an-older-password-1", salt=salt, n=2 ** 14, r=8, p=1, dklen=32)).decode()
     assert auth._check_password("an-older-password-1", old)
+
+
+def test_odd_sign_in_input_is_an_ordinary_refusal_never_a_crash(app, connection):
+    """A reviewer got a different answer for known and unknown emails by sending a number as the password."""
+    add_person(connection, "Eden Editor", "eden@example.test", "editor")
+    client = TestClient(app)
+    for email in ("eden@example.test", "nobody@example.test", 7):
+        for password in (123, None, ["x"]):
+            assert client.post("/api/login", json={"email": email, "password": password}).status_code == 401
+    signed = Signed(app, "eden@example.test")
+    for token in ("caf\xe9", "\xff\xfe", ""):
+        odd = signed.client.post("/api/logout", headers={"X-Chassis-CSRF": token.encode("latin-1")})
+        assert odd.status_code == 403
+        assert signed.client.put("/api/docs/records/venture-x", json=card(), headers={"X-Chassis-CSRF": token.encode("latin-1")}).status_code == 403
+    assert signed.get("/api/sync").status_code == 200
+
+
+def test_an_archived_people_entry_still_keeps_its_id_to_itself(app, connection, admin, editor):
+    """A reviewer archived their own entry and the next person with the same name was given the same identity."""
+    mine = editor.account["person_id"]
+    assert editor.send("PUT", f"/api/docs/users/{mine}", {"data": {"name": "Eden Editor", "archived": True}}).status_code == 403
+    assert editor.send("PATCH", f"/api/docs/users/{mine}", {"changes": {"archived": True}}).status_code == 403
+    assert admin.send("PATCH", f"/api/docs/users/{mine}", {"changes": {"archived": True}}).status_code == 200   # even when an admin archives it
+    admin.send("POST", "/api/admin/accounts", {"name": "Eden Editor", "email": "eden2@example.test", "role": "editor", "password": PASSWORD})
+    assert Signed(app, "eden2@example.test").account["person_id"] != mine
+    ids = [row["person_id"] for row in connection.execute("SELECT person_id FROM accounts WHERE person_id IS NOT NULL")]
+    assert len(ids) == len(set(ids))

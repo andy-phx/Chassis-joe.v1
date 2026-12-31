@@ -9,7 +9,7 @@ One part of the set-up did run: `deploy/setup-users.sh` and the permissions it s
 ## Layout on the server
 
     /srv/chassis/venv/                 one Python environment for both copies
-    /srv/chassis/dev/code/             the dev copy's code (a Git checkout of this repo's app/ folder)
+    /srv/chassis/dev/code/             the dev copy's code (a plain copy of this repo's app/ folder, with no .git folder in it)
     /srv/chassis/dev/current -> code   so the same service unit works for dev
     /srv/chassis/dev/data/chassis.db   dev's own data
     /srv/chassis/prod/releases/<id>/   every version prod has run
@@ -51,7 +51,9 @@ separation on a test machine (16 checks, including Keep and Discard across users
    `chassis-backup.timer` and `deploy/sudoers-chassis` (as `/etc/sudoers.d/chassis`, mode 440).
 9. First release, as the chassis user:
    `chassisctl promote --root /srv/chassis --restart "sudo -n systemctl restart chassis@prod"`.
-10. Create the store and the first admin, with prod's settings loaded:
+10. Create the store and the first admin, with prod's settings loaded. Only `chassisctl init`
+    creates a store; every other command, and the server itself, stops with an error if
+    CHASSIS_DB points at nothing:
     `chassisctl init`, then `chassisctl add-person --name ... --email ... --role admin`.
 11. Import the cards: `chassisctl import chassis-export.json`, then `chassisctl counts`
     and compare with the counts from the Claude canvas. The import works after the first
@@ -128,11 +130,14 @@ cannot break the builder. Only admins can sign in to it.
   only chassis-agent can read. The builder never sees it.
 - `run-agent` sets the agent's time limit itself, because the builder cannot stop a
   process that belongs to another user.
-- The builder's chat, audit log and the version history of dev are in
-  `/srv/chassis/builder/`, which neither the agent nor dev can open. Make
+- The builder's chat, audit log and its record of dev are in `/srv/chassis/builder/`,
+  which neither the agent nor dev can open. The builder does not use Git on the dev folder.
+  It copies dev's files into its own store, shows the review from that copy, and promotes
+  the kept copy. A link, a nested Git repository or an unreadable folder in dev blocks Keep. Make
   `/srv/chassis/builder/audit.log` append-only (`chattr +a`) and include the folder in
   the off-server backup.
-- Before Keep, the builder page shows every line that changed.
+- Before Keep, the builder page shows every line that changed, and names any file it
+  cannot show line by line (large or not text). Keep refuses if dev changed after the review.
 - Only an admin whose current sign-in passed a two-step code in the last 8 hours gets in
   (`CHASSIS_BUILDER_SESSION_HOURS`).
 - The restart settings are plain commands, for example `sudo -n systemctl restart chassis-dev`.
@@ -166,5 +171,6 @@ cannot break the builder. Only admins can sign in to it.
 - HTTPS on a real name. The session cookie is only sent over HTTPS.
 - A restore test on the server: back up, restore into dev, compare counts. Restore checks
   the backup before touching anything and keeps the replaced store as `chassis.db.before-restore`.
+  A backup with no cards will not replace a store that has cards unless `--allow-empty` is given.
 - An off-server copy of the nightly backups.
 - A second pair of eyes on chassis_app/auth.py and api.py.

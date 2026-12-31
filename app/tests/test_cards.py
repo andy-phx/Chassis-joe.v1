@@ -172,7 +172,7 @@ def test_restricted_cards_reach_admins_only(app, admin, editor):
 
 def test_undo_follows_the_same_rules_as_any_other_change(app, admin, editor):
     from chassis_app import lanes
-    saved = admin.send("PUT", "/api/lanes", {"settings": lanes.DEFAULTS})
+    saved = admin.send("PUT", "/api/lanes", {"settings": lanes.DEFAULTS, "expected_version": 0})
     assert saved.status_code == 200, saved.text
     seq = admin.get("/api/history", params={"collection": "settings"}).json()["entries"][0]["seq"]
     assert editor.send("POST", "/api/undo", {"seq": seq}).status_code == 403          # an admin-only setting
@@ -202,3 +202,87 @@ def test_only_the_author_or_an_admin_changes_a_comment(app, admin, editor):
     assert editor.send("PATCH", "/api/docs/comments/c-mine", {"changes": {"text": "Mine, edited"}}).status_code == 200
     assert editor.send("DELETE", "/api/docs/comments/c-mine").status_code == 200
     assert admin.send("DELETE", f"/api/docs/comments/{note['id']}").status_code == 200   # an admin can tidy up
+
+
+def test_a_value_that_would_break_everyones_sync_is_refused(admin, editor):
+    """A reviewer saved a not-a-number value and a broken character; after that every sync failed for everyone."""
+    put(admin, "venture-cedar")
+    raw = '{"data": {"type": "venture", "title": "Bad number", "fields": {"a": NaN}}}'
+    headers = {"X-Chassis-CSRF": editor.csrf, "Content-Type": "application/json"}
+    assert editor.client.put("/api/docs/records/venture-nan", content=raw, headers=headers).status_code == 400
+    assert editor.client.put("/api/docs/records/venture-inf", content=raw.replace("NaN", "Infinity"), headers=headers).status_code == 400
+    half = '{"data": {"type": "venture", "title": "Half a character \\ud800"}}'
+    assert editor.client.put("/api/docs/records/venture-half", content=half, headers=headers).status_code == 400
+    assert editor.client.put("/api/docs/comments/c-half", content='{"data": {"card_id": "venture-cedar", "text": "\\udfff"}}', headers=headers).status_code == 400
+    for who in (admin, editor):
+        assert who.get("/api/sync").status_code == 200 and who.get("/api/history").status_code == 200
+    assert [d["id"] for d in admin.get("/api/docs/records").json()["docs"]] == ["venture-cedar"]
+
+
+def restricted_setup(app, admin):
+    put(admin, "venture-cedar")
+    put(admin, "init-open", type="initiative", title="Open initiative", parent="venture-cedar")
+    put(admin, "init-private", type="initiative", title="Private deal", parent="init-open", notes="SECRET-NOTES")
+    admin.send("PUT", "/api/docs/comments/c-private", {"data": {"card_id": "init-private", "text": "SECRET-COMMENT"}})
+    admin.send("PATCH", "/api/docs/records/init-private", {"changes": {"sensitivity": "restricted"}, "expected_version": 1})
+
+
+def everything_an_editor_can_read(editor):
+    return " ".join(editor.get(path).text for path in (
+        "/api/sync", "/api/docs/records", "/api/docs/records?include_archived=true", "/api/docs/comments", "/api/docs/runs",
+        "/api/history?limit=500", "/api/history?collection=records&limit=500", "/api/history?id=init-private&limit=500",
+        "/api/history?collection=comments&limit=500", "/api/history?collection=runs&limit=500", "/api/search?q=private", "/api/search?q=secret"))
+
+
+def test_nothing_about_a_restricted_card_reaches_an_editor(app, admin, editor):
+    """A reviewer found four leaks: archiving the parent, step runs, comments, and the card's history from before it was restricted."""
+    restricted_setup(app, admin)
+    read = everything_an_editor_can_read(editor)
+    assert "SECRET" not in read and "Private deal" not in read and "init-private" not in read
+    # archiving a card above it neither shows it nor touches it
+    refused = editor.send("POST", "/api/cards/init-open/archive")
+    assert refused.status_code == 403 and "SECRET" not in refused.text and "Private deal" not in refused.text
+    assert editor.send("POST", "/api/cards/venture-cedar/archive").status_code == 403
+    assert admin.get("/api/docs/records/init-private").json()["archived"] is False
+    # the comment cannot be read, changed, deleted, or added to
+    assert editor.get("/api/docs/comments/c-private").status_code == 404
+    assert editor.send("PATCH", "/api/docs/comments/c-private", {"changes": {"text": "x"}}).status_code == 404
+    assert editor.send("PUT", "/api/docs/comments/c-new", {"data": {"card_id": "init-private", "text": "hello"}}).status_code == 404
+    # an admin still sees all of it
+    assert "SECRET-NOTES" in admin.get("/api/sync").text and "SECRET-COMMENT" in admin.get("/api/docs/comments").text
+    # deleting the card does not open its past up
+    admin.send("DELETE", "/api/docs/records/init-private?expected_version=2")
+    read = everything_an_editor_can_read(editor)
+    assert "SECRET" not in read and "Private deal" not in read
+
+
+def test_a_comment_disappears_from_an_open_screen_when_its_card_becomes_restricted(app, admin, editor):
+    put(admin, "venture-cedar", notes="will be private")
+    admin.send("PUT", "/api/docs/comments/c-1", {"data": {"card_id": "venture-cedar", "text": "said before"}})
+    seq = editor.get("/api/sync").json()["seq"]
+    admin.send("PATCH", "/api/docs/records/venture-cedar", {"changes": {"sensitivity": "restricted"}, "expected_version": 1})
+    admin.send("PATCH", "/api/docs/comments/c-1", {"changes": {"text": "said after"}})
+    changes = editor.get("/api/sync", params={"since": seq}).json()["changes"]
+    assert sorted((c["id"], c["deleted"], c["data"]) for c in changes) == [("c-1", True, None), ("venture-cedar", True, None)]
+
+
+def test_restricted_is_restricted_however_it_is_typed(app, admin, editor):
+    from fastapi.testclient import TestClient
+    for n, spelling in enumerate(("Restricted", "RESTRICTED", " restricted ")):
+        put(admin, f"venture-{n}", title=f"Hidden {n}", sensitivity=spelling)
+        assert editor.get(f"/api/docs/records/venture-{n}").status_code == 404
+    key = admin.send("POST", "/api/admin/agents", {"name": "Hermes"}).json()["key"]
+    assert TestClient(app, headers={"Authorization": f"Bearer {key}"}).get("/api/agent/cards").json()["cards"] == []
+    assert editor.get("/api/docs/records").json()["docs"] == []
+
+
+def test_an_editor_cannot_bring_back_someone_elses_deleted_comment(app, admin, editor):
+    put(admin, "venture-cedar")
+    admin.send("PUT", "/api/docs/comments/c-admin", {"data": {"card_id": "venture-cedar", "text": "Admin's note"}})
+    gone = admin.send("DELETE", "/api/docs/comments/c-admin").json()
+    assert editor.send("POST", "/api/undo", {"seq": gone["seq"]}).status_code == 403
+    assert admin.get("/api/docs/comments/c-admin").status_code == 404
+    editor.send("PUT", "/api/docs/comments/c-mine", {"data": {"card_id": "venture-cedar", "text": "Mine"}})
+    mine_gone = editor.send("DELETE", "/api/docs/comments/c-mine").json()
+    assert editor.send("POST", "/api/undo", {"seq": mine_gone["seq"]}).status_code == 200       # your own, yes
+    assert admin.send("POST", "/api/undo", {"seq": gone["seq"]}).status_code == 200            # an admin, yes

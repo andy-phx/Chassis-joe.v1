@@ -16,7 +16,8 @@ RELEASE = Path(__file__).resolve().parent.parent.name  # in prod this is the rel
 SERVER_ONLY = {"runs"}        # written by the server, never straight from a browser
 ADMIN_ONLY = {"settings"}
 HIDDEN = {"builder_messages"}  # the builder keeps its chat in its own file; this app never shows or stores it
-VERSIONED = {store.CARDS}     # a change to these must say which version it started from
+VERSIONED = {store.CARDS, "settings"}   # a change to these must say which version it started from
+LINKED = {"comments", "runs"}  # items that belong to a card (by card_id) and are only as visible as that card
 
 
 def _slug(text):
@@ -38,7 +39,8 @@ def ensure_person_card(connection, account_id, *, name, email, role_label):
             break
     if person_id is None:
         person_id = "user-" + _slug(name)
-        existing = {doc["id"] for doc in store.list_docs(connection, "users")}
+        # Every id ever used counts, including archived and deleted entries, so two logins never share one.
+        existing = {row["id"] for row in connection.execute("SELECT id FROM docs WHERE collection = 'users'")} | taken
         while person_id in existing:
             person_id = "user-" + _slug(name) + "-" + secrets.token_hex(2)
         store.put(connection, "users", person_id, {"name": name, "email": email, "role": role_label}, store.SYSTEM)
@@ -57,14 +59,26 @@ def create_app(db_file=None, web_dir=None):
     who_is = webauth.install(app, connection, web_dir, extra_session=lambda: {"ai": ai.configured()})
     account, person, admin, agent = who_is.account, who_is.person, who_is.admin, who_is.agent
 
-    def restricted(data):
-        return isinstance(data, dict) and data.get("sensitivity") == "restricted"
+    restricted = store.is_restricted
 
-    def may_see(doc, who):
-        """Cards marked restricted go to admins only. The builder's chat goes to nobody here."""
+    def sealed(who):
+        """Ids of cards this person may see nothing about. Admins see everything."""
+        return set() if who["role"] == "admin" else store.sealed_cards(connection)
+
+    def may_see(doc, who, hidden=None):
+        """Restricted cards go to admins only, and so does everything that hangs off one:
+        its comments and its step runs. The builder's chat goes to nobody here."""
         if doc["collection"] in HIDDEN:
             return False
-        return not (doc["collection"] == store.CARDS and restricted(doc.get("data")) and who["role"] != "admin")
+        if who["role"] == "admin":
+            return True
+        hidden = sealed(who) if hidden is None else hidden
+        data = doc.get("data") or {}
+        if doc["collection"] == store.CARDS:
+            return doc["id"] not in hidden and not restricted(data)
+        if doc["collection"] in LINKED:
+            return data.get("card_id") not in hidden
+        return True
 
     def visible(collection):
         if collection in HIDDEN:
@@ -85,12 +99,17 @@ def create_app(db_file=None, web_dir=None):
                 current = store.get(connection, "users", doc_id)["data"].get("email")
                 if changes["email"] != current:
                     raise ApiError(403, "forbidden", "Only an admin can change the email on a People entry.")
+            if isinstance(changes, dict) and changes.get("archived"):
+                raise ApiError(403, "forbidden", "Only an admin can archive a People entry.")
         if collection == "comments" and not admin_role and doc_id is not None:
             try:
-                author = store.get(connection, "comments", doc_id)["data"].get("author")
+                existing = store.get(connection, "comments", doc_id)["data"]
             except store.NotFound:
-                author = who["person_id"]
-            if author != who["person_id"]:
+                existing = {}
+            hidden = sealed(who)
+            if existing.get("card_id") in hidden or (isinstance(changes, dict) and changes.get("card_id") in hidden):
+                raise store.NotFound("That item does not exist.")   # comments on a restricted card are an admin matter
+            if existing.get("author", who["person_id"]) != who["person_id"]:
                 raise ApiError(403, "forbidden", "Only the person who wrote a comment, or an admin, can change or delete it.")
         if collection == store.CARDS and not admin_role and doc_id is not None:
             try:
@@ -99,6 +118,12 @@ def create_app(db_file=None, web_dir=None):
                 existing = None
             if restricted(existing) or restricted(changes):
                 raise store.NotFound("That item does not exist.")   # restricted cards are an admin matter
+
+    def whole_tree_or_refuse(card_id, who):
+        """Archiving reaches every card under this one. Nobody archives, or is shown, a card they may not see."""
+        may_write(store.CARDS, who, card_id, deleting=True)
+        if who["role"] != "admin" and set(store.descendants(connection, card_id)) & sealed(who):
+            raise ApiError(403, "forbidden", "Part of what sits under this card can only be archived by an admin.")
 
     def need_version(collection, doc_id, expected, claimed=None):
         """An edit or delete of a card must name the version it started from, so nothing is overwritten blind."""
@@ -118,15 +143,16 @@ def create_app(db_file=None, web_dir=None):
     # ---- the data API the canvas uses ----
     @app.get("/api/sync")
     def sync(since: int = 0, who=Depends(person)):
+        hidden = sealed(who)
         if since <= 0:
-            docs = [doc for name in sorted(store.COLLECTIONS - HIDDEN) for doc in store.list_docs(connection, name) if may_see(doc, who)]
+            docs = [doc for name in sorted(store.COLLECTIONS - HIDDEN) for doc in store.list_docs(connection, name) if may_see(doc, who, hidden)]
             return {"seq": store.latest_seq(connection), "full": True, "changes": docs}
         result = store.changes_since(connection, since)
         changes = []
         for doc in result["changes"]:
             if doc["collection"] in HIDDEN:
                 continue
-            if not may_see(doc, who):   # a card that became restricted disappears for non-admins
+            if not may_see(doc, who, hidden):   # a card that became restricted disappears for non-admins, with its comments
                 doc = doc | {"deleted": True, "data": None}
             changes.append(doc)
         return {"seq": result["seq"], "full": False, "changes": changes}
@@ -134,7 +160,8 @@ def create_app(db_file=None, web_dir=None):
     @app.get("/api/docs/{collection}")
     def list_collection(collection: str, include_archived: bool = False, who=Depends(person)):
         visible(collection)
-        return {"docs": [doc for doc in store.list_docs(connection, collection, include_archived=include_archived) if may_see(doc, who)]}
+        hidden = sealed(who)
+        return {"docs": [doc for doc in store.list_docs(connection, collection, include_archived=include_archived) if may_see(doc, who, hidden)]}
 
     @app.get("/api/docs/{collection}/{doc_id}")
     def read_doc(collection: str, doc_id: str, who=Depends(person)):
@@ -181,23 +208,32 @@ def create_app(db_file=None, web_dir=None):
 
     @app.post("/api/cards/{card_id}/archive")
     def archive(card_id: str, who=Depends(person)):
-        may_write(store.CARDS, who, card_id, deleting=True)
-        return {"changed": store.set_archived(connection, card_id, True, auth.actor_for(who))}
+        whole_tree_or_refuse(card_id, who)
+        return {"changed": [doc for doc in store.set_archived(connection, card_id, True, auth.actor_for(who)) if may_see(doc, who)]}
 
     @app.post("/api/cards/{card_id}/unarchive")
     def unarchive(card_id: str, who=Depends(person)):
-        may_write(store.CARDS, who, card_id, deleting=True)
-        return {"changed": store.set_archived(connection, card_id, False, auth.actor_for(who))}
+        whole_tree_or_refuse(card_id, who)
+        return {"changed": [doc for doc in store.set_archived(connection, card_id, False, auth.actor_for(who)) if may_see(doc, who)]}
 
     @app.get("/api/search")
     def search(q: str = "", who=Depends(person)):
-        return {"hits": [doc for doc in store.search_cards(connection, q) if may_see(doc, who)]}
+        hidden = sealed(who)
+        return {"hits": [doc for doc in store.search_cards(connection, q) if may_see(doc, who, hidden)]}
 
-    def entry_visible(entry, who):
+    def entry_visible(entry, who, hidden=None):
+        """History follows the same rule as the items: nothing about a restricted card, at any point in
+        its past, and nothing about its comments or runs, reaches anyone but an admin."""
         if entry["collection"] in HIDDEN:
             return False
-        if entry["collection"] == store.CARDS and who["role"] != "admin":
-            return not (restricted(entry["before"]) or restricted(entry["after"]))
+        if who["role"] == "admin":
+            return True
+        hidden = sealed(who) if hidden is None else hidden
+        versions = [entry["before"] or {}, entry["after"] or {}]
+        if entry["collection"] == store.CARDS:
+            return entry["id"] not in hidden and not any(restricted(data) for data in versions)
+        if entry["collection"] in LINKED:
+            return not any(data.get("card_id") in hidden for data in versions)
         return True
 
     @app.get("/api/history")
@@ -205,7 +241,8 @@ def create_app(db_file=None, web_dir=None):
         if collection:
             visible(collection)
         entries = store.history(connection, collection=collection, doc_id=id, limit=limit, before_seq=before)
-        return {"entries": [entry for entry in entries if entry_visible(entry, who)]}
+        hidden = sealed(who)
+        return {"entries": [entry for entry in entries if entry_visible(entry, who, hidden)]}
 
     @app.post("/api/undo")
     async def undo(request: Request, who=Depends(person)):
@@ -216,6 +253,11 @@ def create_app(db_file=None, web_dir=None):
         if not found or not entry_visible(found[0], who):
             raise store.NotFound("That change does not exist.")
         # Undo is a change like any other: whoever could not make it by hand cannot make it by undoing.
+        if found[0]["collection"] == "comments" and who["role"] != "admin":
+            # The comment may be deleted right now, so its author comes from the change being undone.
+            author = (found[0]["before"] or found[0]["after"] or {}).get("author")
+            if author != who["person_id"]:
+                raise ApiError(403, "forbidden", "Only the person who wrote a comment, or an admin, can bring it back or undo a change to it.")
         may_write(found[0]["collection"], who, found[0]["id"], deleting=found[0]["before"] is None,
                   changes=found[0]["before"] if isinstance(found[0]["before"], dict) else None)
         return store.undo(connection, data["seq"], auth.actor_for(who))
@@ -331,6 +373,8 @@ def create_app(db_file=None, web_dir=None):
     @app.put("/api/lanes")
     async def save_lanes(request: Request, who=Depends(admin)):
         data = await body(request)
+        if not isinstance(data.get("expected_version"), int):   # two admins must not overwrite each other blind
+            raise ApiError(428, "version_required", "Say which version of the lane settings your change is based on.")
         return {"settings": lanes.save_settings(connection, data.get("settings") or {}, auth.actor_for(who), expected_version=data.get("expected_version"))}
 
     @app.post("/api/steps/{step_id}/run")
@@ -344,6 +388,9 @@ def create_app(db_file=None, web_dir=None):
 
     @app.post("/api/runs/{run_id}/complete")
     async def complete_run(run_id: str, request: Request, who=Depends(person)):
+        run = store.get(connection, "runs", run_id)
+        if not may_see(run, who):   # a waiting step on a restricted card is an admin matter
+            raise store.NotFound("That item does not exist.")
         return {"run": lanes.complete_handoff(connection, run_id, (await body(request)).get("output"), auth.actor_for(who))}
 
     # ---- pages ----

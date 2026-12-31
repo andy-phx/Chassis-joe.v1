@@ -46,6 +46,37 @@ def current(root):
     return os.path.basename(os.readlink(link)) if link.is_symlink() else None
 
 
+def _trail(root):
+    """The versions prod has stepped through to reach the one it runs now, oldest first.
+    Promote adds to the end. Back removes the end. So Back always returns to the version prod
+    was running before, and never to one that was already backed away from."""
+    file = _prod(root) / "trail.json"
+    now_running = current(root)
+    if file.exists():
+        trail = [name for name in json.loads(file.read_text(encoding="utf-8")) if name in releases(root)]
+        if trail and trail[-1] == now_running:
+            return trail
+    # No trail yet (an older layout): the best guess is every release up to the running one, in order.
+    return [name for name in releases(root) if now_running and name <= now_running]
+
+
+def _save_trail(root, trail):
+    file = _prod(root) / "trail.json"
+    scratch = file.with_suffix(".tmp")
+    scratch.write_text(json.dumps(trail), encoding="utf-8")
+    os.replace(scratch, file)
+
+
+def _refuse_links(folder):
+    """A release holds plain files and folders only. A link could point prod at a file outside the release."""
+    for here, dirs, files in os.walk(folder, followlinks=False):
+        dirs[:] = [name for name in dirs if name not in ("node_modules", "__pycache__", ".pytest_cache", ".git")]
+        for name in dirs + files:
+            path = os.path.join(here, name)
+            if os.path.islink(path) or not (os.path.isdir(path) or os.path.isfile(path)):
+                raise ReleaseError(f"Not promoted: {os.path.relpath(path, folder)} is a link or a special file. A release holds plain files only.")
+
+
 def _log(root, event):
     log = _prod(root) / "releases.log"
     log.parent.mkdir(parents=True, exist_ok=True)
@@ -103,12 +134,18 @@ def smoke_check(code_dir, data_file):
         return json.loads(done.stdout.strip().splitlines()[-1])
 
 
-def promote(root, *, restart_command=None, note=""):
-    """Move dev's code to prod, but only if it passes its checks against prod's data."""
+def promote(root, *, restart_command=None, note="", source=None):
+    """Move code to prod, but only if it passes its checks against prod's data.
+
+    From the command line the code comes from the dev folder as it stands, which is the
+    operator's own responsibility. The builder passes `source`: the kept, reviewed version
+    taken out of its own store, never the live dev folder.
+    """
     root = Path(root)
-    dev_code, prod = root / "dev" / "code", _prod(root)
+    dev_code, prod = Path(source) if source else root / "dev" / "code", _prod(root)
     if not (dev_code / "chassis_app").is_dir():
         raise ReleaseError(f"No dev code found at {dev_code}")
+    _refuse_links(dev_code)
     (prod / "releases").mkdir(parents=True, exist_ok=True)
     (prod / "data").mkdir(parents=True, exist_ok=True)
     release_id = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
@@ -117,7 +154,8 @@ def promote(root, *, restart_command=None, note=""):
         time.sleep(0.001)
         release_id = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
     target = prod / "releases" / release_id
-    shutil.copytree(dev_code, target, ignore=IGNORE, symlinks=True)
+    shutil.copytree(dev_code, target, ignore=IGNORE, symlinks=False)
+    _refuse_links(target)
     data_file = prod / "data" / "chassis.db"
     try:
         result = smoke_check(target, data_file)
@@ -131,7 +169,7 @@ def promote(root, *, restart_command=None, note=""):
         backup_file = prod / "backups" / f"before-{release_id}.db"
         with sqlite3.connect(data_file) as source, sqlite3.connect(backup_file) as copy:
             source.backup(copy)
-    previous = current(root)
+    previous, trail = current(root), _trail(root)
     _switch(root, release_id)
     try:
         _restart(restart_command)
@@ -140,6 +178,7 @@ def promote(root, *, restart_command=None, note=""):
             _switch(root, previous)
             _restart(restart_command)
         raise
+    _save_trail(root, trail + [release_id])
     _log(root, {"event": "promote", "release": release_id, "previous": previous, "cards": result["cards"], "note": note})
     return {"release": release_id, "previous": previous, "cards": result["cards"], "backup": str(backup_file) if backup_file else None}
 
@@ -150,11 +189,12 @@ def back(root, *, restart_command=None):
     now_running, known = current(root), releases(root)
     if now_running is None or now_running not in known:
         raise ReleaseError("Prod has no release to go back from.")
-    earlier = [name for name in known if name < now_running]
-    if not earlier:
+    trail = _trail(root)
+    if len(trail) < 2:
         raise ReleaseError("There is no earlier version to go back to.")
-    target = earlier[-1]
+    target = trail[-2]
     _switch(root, target)
+    _save_trail(root, trail[:-1])
     _restart(restart_command)
     _log(root, {"event": "back", "release": target, "from": now_running})
     return {"release": target, "from": now_running}
@@ -180,8 +220,28 @@ def refresh_dev(root):
     try:
         for table in ("sessions", "login_tickets", "accounts", "ai_usage", "lane_usage"):
             scrub.execute(f"DELETE FROM {table}")
-        scrub.execute("DELETE FROM docs WHERE collection IN ('users', 'settings', 'builder_messages')")
-        scrub.execute("DELETE FROM history WHERE collection IN ('users', 'settings', 'builder_messages')")
+        scrub.execute("DELETE FROM docs WHERE collection IN ('users', 'settings', 'builder_messages', 'runs')")
+        scrub.execute("DELETE FROM history WHERE collection IN ('users', 'settings', 'builder_messages', 'runs')")
+        # Restricted cards keep their place on the board (so nothing under them is orphaned) but lose
+        # their content, their comments and their history. Dev runs code nobody has reviewed.
+        sealed = set()
+        for card_id, data in scrub.execute("SELECT id, data FROM docs WHERE collection = 'records'").fetchall():
+            if str((json.loads(data) or {}).get("sensitivity") or "").strip().lower() == "restricted":
+                sealed.add(card_id)
+        for card_id, before, after in scrub.execute("SELECT doc_id, before, after FROM history WHERE collection = 'records'").fetchall():
+            if any(text and str(json.loads(text).get("sensitivity") or "").strip().lower() == "restricted" for text in (before, after)):
+                sealed.add(card_id)
+        for card_id in sealed:
+            row = scrub.execute("SELECT data FROM docs WHERE collection = 'records' AND id = ?", (card_id,)).fetchone()
+            old = json.loads(row[0]) if row else {}
+            blank = {key: old[key] for key in ("id", "type", "parent", "venture", "status", "version", "created_at", "updated_at", "archived") if key in old}
+            blank |= {"title": "Restricted card (content not copied to dev)", "sensitivity": "restricted"}
+            scrub.execute("UPDATE docs SET data = ? WHERE collection = 'records' AND id = ?", (json.dumps(blank), card_id))
+            scrub.execute("DELETE FROM history WHERE collection = 'records' AND doc_id = ?", (card_id,))
+            for comment_id, in scrub.execute("SELECT id FROM docs WHERE collection = 'comments' AND json_extract(data, '$.card_id') = ?", (card_id,)).fetchall():
+                scrub.execute("DELETE FROM docs WHERE collection = 'comments' AND id = ?", (comment_id,))
+                scrub.execute("DELETE FROM history WHERE collection = 'comments' AND doc_id = ?", (comment_id,))
+            scrub.execute("DELETE FROM history WHERE collection = 'comments' AND (json_extract(before, '$.card_id') = ? OR json_extract(after, '$.card_id') = ?)", (card_id, card_id))
         scrub.commit()
         scrub.execute("VACUUM")
     finally:

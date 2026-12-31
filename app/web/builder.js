@@ -45,7 +45,10 @@
   async function loadChange(key) {
     if (key === changeShown) return;
     changeShown = key;
-    try { var change = await api('GET', '/api/builder/change'); $('review-diff').textContent = change.diff + (change.cut ? '\n(the rest is too long to show here)' : ''); }
+    try { var change = await api('GET', '/api/builder/change'); var head = '';
+      if (change.problems && change.problems.length) head += 'NOT ALLOWED. Keep is blocked. Discard this change.\n' + change.problems.map(function (p) { return '  ' + p; }).join('\n') + '\n\n';
+      if (change.unshown && change.unshown.length) head += 'CHANGED, BUT CANNOT BE SHOWN LINE BY LINE (too large, or not text). Keep only if you expected these:\n' + change.unshown.map(function (p) { return '  ' + p; }).join('\n') + '\n\n';
+      $('review-diff').textContent = head + change.diff + (change.cut ? '\n(the rest is too long to show here)' : ''); }
     catch (error) { $('review-diff').textContent = 'The change could not be loaded: ' + error.message; }
   }
   async function refresh() { try { draw(await api('GET', '/api/builder/thread')); } catch (error) { say(error.message); } }

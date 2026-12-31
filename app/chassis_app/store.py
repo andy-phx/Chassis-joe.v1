@@ -39,6 +39,28 @@ class Actor:
 SYSTEM = Actor("system", "System", "system")
 
 
+def is_restricted(data):
+    """A card marked restricted is for admins only. Capital letters and spaces do not change that."""
+    return isinstance(data, dict) and str(data.get("sensitivity") or "").strip().lower() == "restricted"
+
+
+def sealed_cards(connection):
+    """Ids of cards whose content, comments, runs and history are for admins only:
+    restricted now, or removed while it was restricted at some point."""
+    sealed, gone = set(), set()
+    for row in connection.execute("SELECT id, data, deleted FROM docs WHERE collection = ?", (CARDS,)):
+        if row["deleted"]:
+            gone.add(row["id"])
+        elif is_restricted(json.loads(row["data"])):
+            sealed.add(row["id"])
+    if gone:
+        for row in connection.execute("SELECT doc_id, before, after FROM history WHERE collection = ?", (CARDS,)):
+            if row["doc_id"] in gone and row["doc_id"] not in sealed:
+                if any(text and is_restricted(json.loads(text)) for text in (row["before"], row["after"])):
+                    sealed.add(row["doc_id"])
+    return sealed
+
+
 def _check_names(collection, doc_id):
     if collection not in COLLECTIONS:
         raise NotFound(f"Unknown collection: {collection}")
@@ -104,7 +126,13 @@ def _save(connection, collection, doc_id, data, version, actor, op, before, *, c
     data["updated_at"] = stamp
     data["updated_by"] = actor.name
     data.setdefault("created_at", created_at or stamp)
-    encoded = json.dumps(data, ensure_ascii=False)
+    # Whatever is stored must be sendable to every browser again. A number that is not a real
+    # number, or half of a character, would make every later sync fail for everyone.
+    try:
+        encoded = json.dumps(data, ensure_ascii=False, allow_nan=False)
+        encoded.encode("utf-8")
+    except (ValueError, RecursionError):
+        raise StoreError("That item holds a value that cannot be saved: a number that is not a real number, or broken text.")
     if len(encoded.encode()) > MAX_DOC_BYTES:
         raise StoreError("That item is too large to save.")
     seq = _record(connection, collection, doc_id, op, before, data, actor, undoes)
@@ -208,7 +236,7 @@ def delete(connection, collection, doc_id, actor, *, expected_version=None):
         return _public(_row(connection, collection, doc_id))
 
 
-def _descendants(connection, card_id):
+def descendants(connection, card_id):
     cards = {row["id"]: json.loads(row["data"]) for row in
              connection.execute("SELECT id, data FROM docs WHERE collection = ? AND deleted = 0", (CARDS,))}
     found, queue = [], [card_id]
@@ -229,7 +257,7 @@ def set_archived(connection, card_id, archived, actor):
         if row is None or row["deleted"]:
             raise NotFound("That card does not exist.")
         changed = []
-        for target in [card_id, *_descendants(connection, card_id)]:
+        for target in [card_id, *descendants(connection, card_id)]:
             target_row = _row(connection, CARDS, target)
             before = json.loads(target_row["data"])
             if archived and before.get("archived"):

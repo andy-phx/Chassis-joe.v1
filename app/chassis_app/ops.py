@@ -35,17 +35,21 @@ def import_export(connection, path, *, allow_existing=False):
     # People entries made when the first admin signed up do not count: the board itself must be empty.
     if not allow_existing and connection.execute("SELECT 1 FROM docs WHERE collection != 'users' AND deleted = 0 LIMIT 1").fetchone():
         raise ValueError("This store already has cards or board items. Import into an empty board, or pass --allow-existing.")
-    existing_people = {doc["id"] for doc in store.list_docs(connection, "users")}
+    existing_people = {row["id"] for row in connection.execute("SELECT id FROM docs WHERE collection = 'users'")}
     counts = {}
-    for name in sorted(export):
-        for doc_id, data in export[name]:
-            data = {key: value for key, value in data.items() if key != "version"}
-            if name == store.CARDS:
-                data.setdefault("type", "task")
-            if name == "users" and doc_id in existing_people:
-                continue   # never overwrite the entry of someone who already has a login
-            store.put(connection, name, doc_id, data, IMPORTER, check_parent=False)
-        counts[name] = len(export[name])
+    with db.write(connection):   # all of it lands or none of it does, so a bad row never leaves half a board
+        for name in sorted(export):
+            for doc_id, data in export[name]:
+                data = {key: value for key, value in data.items() if key != "version"}
+                if name == store.CARDS:
+                    data.setdefault("type", "task")
+                if name == "users" and doc_id in existing_people:
+                    continue   # never overwrite the entry of someone who already has a login
+                try:
+                    store.put(connection, name, doc_id, data, IMPORTER, check_parent=False)
+                except store.StoreError as exc:
+                    raise ValueError(f"{name}/{doc_id} could not be imported: {exc}. Nothing was imported.") from exc
+            counts[name] = len(export[name])
     problems = verify_cards(connection)
     return counts, problems
 
@@ -118,14 +122,29 @@ def _check_backup(path):
         source.close()
 
 
-def restore(backup_file, db_file):
+def _cards_in(path):
+    look = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        return look.execute("SELECT COUNT(*) FROM docs WHERE collection = 'records' AND deleted = 0").fetchone()[0]
+    except sqlite3.DatabaseError:
+        return 0
+    finally:
+        look.close()
+
+
+def restore(backup_file, db_file, *, allow_empty=False):
     """Replace the store with a backup. Stop Chassis first.
+
+    A backup with no cards never replaces a store that has cards, unless allow_empty is set:
+    an empty "backup" is what a mistyped path produces.
 
     The backup is checked before anything is touched, the new store is built beside the old
     one, and the old one is kept as <name>.before-restore until the next restore.
     """
     backup_file, db_file = Path(backup_file), Path(db_file)
     _check_backup(backup_file)
+    if not allow_empty and db_file.is_file() and _cards_in(backup_file) == 0 and _cards_in(db_file) > 0:
+        raise RuntimeError("That backup holds no cards and the store does. Nothing was changed. (Use --allow-empty if you mean it.)")
     db_file.parent.mkdir(parents=True, exist_ok=True)
     staged = db_file.with_name(db_file.name + ".restoring")
     staged.unlink(missing_ok=True)
