@@ -224,6 +224,37 @@ Still open:
 - Uptime monitoring and a check that the nightly backup really ran.
 - No one has re-reviewed these fixes yet.
 
+## Open decisions (parked December 30, 2026)
+
+Two items are deliberately not fixed yet. Andy has not chosen a path for either. Both must
+be settled before real people log in. Neither blocks a re-review of the code.
+
+### 1. The restart gap on promote and back
+
+- **Today:** prod is stopped, then started. It is unreachable for about half a second.
+  In the release drill, 8 of 24 health calls failed across three restarts.
+- **In place, never run:** `deploy/Caddyfile` tells the web server to hold a request and
+  retry during the gap. This hides the gap; it does not remove it.
+- **Option A, keep the retry.** Nothing more to build. Needs one try on the server to
+  confirm it works. Good enough for three people if it does.
+- **Option B, no-gap switch.** Start the new version beside the old one, check it is
+  healthy, then switch and stop the old one. More to build. It can be built and proven on
+  a build machine with the release drill.
+- **To decide:** A or B.
+
+### 2. Limiting what the coding agent can reach on the network
+
+- **Today:** the agent runs as its own user (`chassis-agent`) and cannot open prod's data,
+  dev's data or the builder's files (proven). Nothing limits where it can connect.
+- **Why it matters:** an agent that can reach any address could send dev's code, or
+  anything else it can read, somewhere it should not.
+- **Option A, firewall rule by address.** Simple. Breaks without warning when the AI
+  service changes its addresses.
+- **Option B, allow-list proxy.** The agent may only connect through a small proxy that
+  permits named services. Sturdier. More to set up.
+- **Either way:** this is server set-up, so it can only be proven on the real server.
+- **To decide:** A or B, and who sets it up (the developer, once chosen).
+
 ## Next
 
 1. Mohammad or Sherry re-checks this round of fixes.
