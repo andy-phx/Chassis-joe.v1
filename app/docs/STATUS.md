@@ -307,7 +307,7 @@ the page broken on purpose and failed.
 
 ### Where this leaves the builder
 
-Five reviews in one day each found serious problems, and the builder took the worst of them in
+Six review rounds in one day each found serious problems, and the builder took the worst of them in
 every round. The fixes above answer what was found. They do not show that nothing else is there.
 Treat the builder as unproven until a re-check comes back clean, and do not put it on a public
 address before then. The rest of the app (cards, logins, Manage, lanes, import, backup, promote
